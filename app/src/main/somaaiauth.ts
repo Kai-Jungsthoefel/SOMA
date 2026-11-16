@@ -1,10 +1,10 @@
-import { app } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { accountProvider, AI_ACCOUNT_PROVIDERS, AI_KEY_PROVIDERS, chooseCopilotDefault, COPILOT_PROVIDER, isEffort, RECOMMENDED_MODEL, type AiAccount, type Effort, type AiModel, type AiSession } from '../shared/somaai';
 import type { AiSignInPage, AiSignInResult } from '../shared/types';
+import { appRoot } from './paths';
 import { aiDir, piIndex, piProcessEnv, readJson, writeJson } from './somaai';
 
 /*
@@ -103,7 +103,7 @@ export function signIn(provider: unknown, onPage: (page: AiSignInPage) => void):
   if (!p) return Promise.resolve({ ok: false, error: 'Unknown provider.' });
   if (signing) return Promise.resolve({ ok: false, error: 'A sign-in is already running.' });
   const index = piIndex();
-  const helper = path.join(app.getAppPath(), 'resources', 'somaai', 'signin.mjs');
+  const helper = path.join(appRoot(), 'resources', 'somaai', 'signin.mjs');
   if (!index || !fs.existsSync(helper)) return Promise.resolve({ ok: false, error: 'SOMA AI is missing from this installation. Please reinstall SOMA.' });
   let id: string;
   try { fs.mkdirSync(aiDir(), { recursive: true }); id = deviceId(); }
@@ -163,7 +163,7 @@ export function signIn(provider: unknown, onPage: (page: AiSignInPage) => void):
  */
 function piList(args: string[], what: string): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }> {
   const index = piIndex();
-  const helper = path.join(app.getAppPath(), 'resources', 'somaai', 'lists.mjs');
+  const helper = path.join(appRoot(), 'resources', 'somaai', 'lists.mjs');
   if (!index || !fs.existsSync(helper)) return Promise.resolve({ ok: false, error: 'SOMA AI is missing from this installation. Please reinstall SOMA.' });
   try { fs.mkdirSync(aiDir(), { recursive: true }); } catch { /* the helper reports it */ }
   return new Promise((resolve) => {

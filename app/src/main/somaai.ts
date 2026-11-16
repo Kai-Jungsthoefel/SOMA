@@ -1,12 +1,13 @@
-import { app, type WebContents } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AiResult, AiStatus } from '../shared/types';
-import { userDataDir } from './paths';
+import { appRoot, userDataDir } from './paths';
+import { platform } from './platform';
 import { terminalEnv } from './terminals';
 import { readSettings } from './settings';
 import type { DisplayUnits } from '../shared/units';
+import { SOMA_VERSION } from '../shared/version';
 
 /*
  * SOMA AI: the agent built into SOMA. It is pi (pi.dev, MIT), bundled with the app, so people without a coding agent of
@@ -35,7 +36,7 @@ const REQUEST_TIMEOUT_MS = 60_000;
 /** pi's own folder in the app data (PI_CODING_AGENT_DIR): sign-in (auth.json), settings, conversations. Not ~/.pi of the user. */
 export const aiDir = () => path.join(userDataDir(), 'somaai');
 /** Files of SOMA for pi: its addition to the system prompt and its own extension. */
-const aiResources = () => path.join(app.getAppPath(), 'resources', 'somaai');
+const aiResources = () => path.join(appRoot(), 'resources', 'somaai');
 
 /**
  * One line for pi's system prompt when the user works in inches. The model is always in mm, the setting says how the
@@ -50,13 +51,13 @@ export function unitsPrompt(units: DisplayUnits): string | null {
 
 /** Entry of pi for RPC mode, null when the installation lacks it. */
 export function piEntry(): string | null {
-  const f = path.join(app.getAppPath(), ...PI_PACKAGE, 'dist', 'bundle', 'rpc-entry.js');
+  const f = path.join(appRoot(), ...PI_PACKAGE, 'dist', 'bundle', 'rpc-entry.js');
   return fs.existsSync(f) ? f : null;
 }
 
 /** pi's SDK (ModelRuntime …) in the same bundle as the RPC entry, for the sign-in (somaaiauth.ts). */
 export function piIndex(): string | null {
-  const f = path.join(app.getAppPath(), ...PI_PACKAGE, 'dist', 'bundle', 'index.js');
+  const f = path.join(appRoot(), ...PI_PACKAGE, 'dist', 'bundle', 'index.js');
   return fs.existsSync(f) ? f : null;
 }
 
@@ -71,18 +72,18 @@ export function piProcessEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Proc
 }
 
 export function piVersion(): string | null {
-  try { return (JSON.parse(fs.readFileSync(path.join(app.getAppPath(), ...PI_PACKAGE, 'package.json'), 'utf8')) as { version?: string }).version ?? null; }
+  try { return (JSON.parse(fs.readFileSync(path.join(appRoot(), ...PI_PACKAGE, 'package.json'), 'utf8')) as { version?: string }).version ?? null; }
   catch { return null; }
 }
 
 /** pi-web-search, null when the installation lacks it: SOMA AI then works without web search. */
 function searchDir(): string | null {
-  const d = path.join(app.getAppPath(), ...SEARCH_PACKAGE);
+  const d = path.join(appRoot(), ...SEARCH_PACKAGE);
   return fs.existsSync(path.join(d, 'package.json')) ? d : null;
 }
 
 function guardDir(): string | null {
-  const d = path.join(app.getAppPath(), ...GUARD_PACKAGE);
+  const d = path.join(appRoot(), ...GUARD_PACKAGE);
   return fs.existsSync(path.join(d, 'package.json')) ? d : null;
 }
 
@@ -123,7 +124,7 @@ function aiEnv(dir: string): NodeJS.ProcessEnv {
   // SOMA_WEB_ASK=0: websites and parts libraries without the question per site (Settings > SOMA AI, read at each start;
   // a changed setting restarts pi, main.ts settings:set)
   const askWeb = readSettings().settings.ai.askWeb;
-  return { ...piProcessEnv(env), PI_OFFLINE: '1', SOMA_VERSION: app.getVersion(), SOMA_WEB_ASK: askWeb ? '1' : '0' };
+  return { ...piProcessEnv(env), PI_OFFLINE: '1', SOMA_VERSION, SOMA_WEB_ASK: askWeb ? '1' : '0' };
 }
 
 /** Writes a JSON file of SOMA in pi's folder. One that is not valid JSON goes into a backup next to it first. */
@@ -288,7 +289,7 @@ export class SomaAI {
    * `fresh`: pi starts a new conversation instead of continuing the last one, until the person writes or picks one.
    * After "Load file" the last conversation is about a later state of the model than the folder now has.
    */
-  constructor(private readonly wc: WebContents, private readonly dir: string, private fresh = false, private readonly onFresh: () => void = () => {}) {}
+  constructor(private readonly dir: string, private fresh = false, private readonly onFresh: () => void = () => {}) {}
 
   /** The person wrote or picked a conversation: from now on pi continues it, also after a restart of SOMA. */
   private settleFresh(): void {
@@ -395,7 +396,7 @@ export class SomaAI {
       p.resolve(rec.success ? { ok: true, data: rec.data } : { ok: false, error: String(rec.error ?? 'SOMA AI refused the request.') });
       return;
     }
-    if (!this.wc.isDestroyed()) this.wc.send('ai:event', { gen, record: rec });
+    platform().send('ai:event', { gen, record: rec });
     if (rec.type === 'agent_start') this.busy = true;
     else if (rec.type === 'agent_settled') {
       this.busy = false;
@@ -418,7 +419,7 @@ export class SomaAI {
     console.log(`[somaai] pi ended (code ${code})`);
     for (const p of this.pending.values()) { clearTimeout(p.timer); p.resolve({ ok: false, error: error ?? 'SOMA AI has stopped.' }); }
     this.pending.clear();
-    if (!this.wc.isDestroyed()) this.wc.send('ai:exit', { gen, code, error });
+    platform().send('ai:exit', { gen, code, error });
   }
 
   private request(cmd: Record<string, unknown>): Promise<AiResult> {
@@ -523,7 +524,7 @@ export class SomaAI {
     this.endWait();
     for (const p of this.pending.values()) { clearTimeout(p.timer); p.resolve({ ok: false, error: 'SOMA AI has stopped.' }); }
     this.pending.clear();
-    if (!this.wc.isDestroyed()) this.wc.send('ai:exit', { gen, code: null });
+    platform().send('ai:exit', { gen, code: null });
   }
 
   /** Like stop(), and waits until pi has really ended (at most `ms`), so the model folder is free. */
