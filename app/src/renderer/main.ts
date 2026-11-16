@@ -1409,7 +1409,8 @@ async function onProject(p: ProjectInfo): Promise<void> {
   // "New model" waits for it)
   // Headless (E113): no agent CLI or SOMA AI in a window nobody sees, the tabs open when it is shown
   tabsWaiting = await api.external.headless();
-  const agentReady = tabsWaiting ? Promise.resolve() : openTabs(appSettings.settings.open);
+  // Terminals still running for this model (web version after a reload) come back instead; the desktop has none here
+  const agentReady = tabsWaiting ? Promise.resolve() : terminals.resume().then((n) => (n ? undefined : openTabs(appSettings.settings.open)));
   void refreshAgents();
   const st = await api.build.status();
   renderBuild(st);
