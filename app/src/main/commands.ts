@@ -233,7 +233,8 @@ export function registerCommands(ctl: ProjectController, handle: Handle, on: On)
   handle('ai:saveKey', (provider: unknown, key: unknown) => restartAi(saveApiKey(provider, key)));
   handle('ai:signIn', async (provider: unknown) => restartAi(await signIn(provider, (page) => {
     platform().send('ai:signInPage', page);
-    if (process.env.SOMA_TEST !== '1') void platform().openExternal(page.url);
+    // The window shows the address as well (ai:signInPage): a browser that does not open is no failure of the sign-in
+    if (process.env.SOMA_TEST !== '1') void platform().openExternal(page.url).catch((e: unknown) => console.warn('[somaai] open sign-in page:', e));
   })));
   handle('ai:cancelSignIn', () => cancelSignIn());
   handle('ai:signOut', (provider: unknown) => restartAi(signOut(provider)));
