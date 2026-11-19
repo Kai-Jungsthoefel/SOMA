@@ -106,9 +106,9 @@ try {
   check('A toast says how to use it', /Voice input is ready/.test(toast.text), toast.text);
   // After the setup the recording starts right away (fake microphone with a test tone, CI runners have no microphone): Escape drops it
   // Idle right after the setup does not count yet: the recording may still be starting (later in the web version), and an
-  // Escape before it would leave it running. Idle only with the toast that no microphone was found
+  // Escape before it would leave it running. Idle only with a toast that the microphone cannot be used
   await app.waitFor('recording', () => window.__t.chat().voice.phase === 'recording'
-    || (window.__t.chat().voice.phase === 'idle' && /microphone/i.test(window.__t.toast()?.text ?? '')), 10000);
+    || (window.__t.chat().voice.phase === 'idle' && /No microphone|microphone could not|may not use the microphone/.test(window.__t.toast()?.text ?? '')), 10000);
   await ev(() => document.querySelector('.ai-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   await app.waitFor('idle', () => window.__t.chat().voice.phase === 'idle', 5000);
   check('Escape drops the recording, nothing in the input', (await ev(() => window.__t.chat().input)) === '');
