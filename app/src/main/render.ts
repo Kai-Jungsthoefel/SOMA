@@ -31,6 +31,8 @@ export interface RenderRequest {
 const VIEWS = ['iso', 'front', 'back', 'left', 'right', 'top', 'bottom'];
 const MAX_SIDE = 3840;
 const IDLE_MS = 60_000;
+/** How long the render window may take to load and report ready (usually a second or two). */
+const READY_MS = 60_000;
 
 /** Prüft einen Auftrag von außen (Terminal) und bringt ihn auf die erwartete Form. Fehler als Text. */
 export function checkRequest(root: string, raw: unknown): RenderRequest | string {
@@ -172,9 +174,15 @@ export class RenderService {
       this.close();
     });
     this.ready = new Promise<void>((resolve, reject) => {
-      const onReady = (e: Electron.IpcMainEvent) => { if (e.sender === win.webContents) { ipcMain.removeListener('render:ready', onReady); resolve(); } };
+      // The time limit of a job only starts once the window is ready. A window that never reports (WebGL hanging in a
+      // broken graphics stack, issue #24) would otherwise keep `soma render` waiting until its connection gives up
+      const timer = setTimeout(() => {
+        ipcMain.removeListener('render:ready', onReady);
+        reject(new Error(`The render window did not start within ${READY_MS / 1000} s. WebGL may not work with this graphics driver: does the 3D view of the app show the model?`));
+      }, READY_MS);
+      const onReady = (e: Electron.IpcMainEvent) => { if (e.sender === win.webContents) { clearTimeout(timer); ipcMain.removeListener('render:ready', onReady); resolve(); } };
       ipcMain.on('render:ready', onReady);
-      win.webContents.once('did-fail-load', (_e, code, desc) => { ipcMain.removeListener('render:ready', onReady); reject(new Error(`Render window does not load: ${desc} (${code})`)); });
+      win.webContents.once('did-fail-load', (_e, code, desc) => { clearTimeout(timer); ipcMain.removeListener('render:ready', onReady); reject(new Error(`Render window does not load: ${desc} (${code})`)); });
     });
     // Lädt es nicht, beim nächsten Auftrag ein neues versuchen statt ewig am alten zu scheitern
     this.ready.catch(() => { if (this.win === win) this.close(); });
