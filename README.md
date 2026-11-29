@@ -50,6 +50,16 @@ Instead of SOMA AI or an agent in SOMA's terminal you can use a desktop agent ap
 
 **Send to agent** also copies its note to the clipboard: paste it into the agent app. A markup note names its picture in `.soma/feedback/`, which the agent opens itself. A chat without file access and commands does not work.
 
+## External agents (MCP)
+
+An agent outside SOMA can also drive SOMA itself through its MCP server: Claude Code, Codex, Cursor or any other agent that speaks MCP. It creates or opens a model, builds it, looks at it and saves it, without a SOMA window until it shows you the result, and starts SOMA when it is closed. Settings > General > External agents has the setup command for each agent, for example:
+
+```
+claude mcp add --scope user soma -- <SOMA's Python> -B -m soma mcp
+```
+
+The settings fill in the path of SOMA's Python and copy the command for you. A switch there turns external agents off. Agents without MCP and scripts use the same as commands: `soma app status|new|open|show|save|screenshot`.
+
 ## Features
 
 - **SOMA AI built in:** a chat with an agent that designs the model, with questions to click and voice input that stays on your computer

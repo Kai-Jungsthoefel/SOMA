@@ -8,6 +8,7 @@ the version is bumped.
 
 ### Added
 
+- External agents: agents outside SOMA, such as Claude Code, Codex or Cursor, can use SOMA through its MCP server (`soma mcp`). They create or open a model in a SOMA window, build it, look at it (a rendered picture, or the window as you see it), save it as a `.soma` file and bring the window to the front to show you, starting SOMA when it is closed. Settings > General > External agents has the setup command for each agent and a switch (on by default); the window says when an external agent is at work. The agent works without a SOMA window until it shows you the result (headless): building, rendered pictures and saving work the same, the window comes up when SOMA has to ask you something or you open the same model, and an unused one ends by itself after 15 minutes. The same tools as commands for agents without MCP and for scripts: `soma app status|new|open|show|save|screenshot`. `soma render` from any shell opens a model no window has without a window too. External agents can render videos of animations and install extra Python packages for a model. The agent in SOMA's own terminal gets none of these tools even when the MCP server is set up for all folders: it works with the `soma` commands as before.
 - Double-clicking a `.soma` file opens it in SOMA (installed versions), always in a window of its own, so the work in an open window goes on.
 - A model file in a shared folder: when it was saved on another computer, opening the model from Recent compares it with the file and asks which version to open, and Save asks before replacing the other version (Replace keeps it as a backup).
 - Components: another SOMA model inside this one, for example a drawer used several times in a workbench (discussion #21). Import a `.soma` file or a model folder and choose "Linked" or "Copy". A linked component shows in the structure tree when its original changed and updates with one click; right-click it to open the original in a second window. Each instance can have its own parameter values, and models can name anchor points so the agent places components by name. "Export as CadQuery" takes components along.
@@ -26,6 +27,11 @@ the version is bumped.
 - SOMA AI shows tool errors such as failed web searches as failed steps, including in reopened conversations.
 - `soma render` gives up after a minute with a message when the app's render window does not start (for example when WebGL does not work with the graphics driver), instead of waiting up to 15 minutes (issue #24).
 - `soma build` no longer builds the same code twice: when it waited for a build of the app (which builds after every change) and no file changed since that build started, it takes its result. Before, the wait doubled and an agent's time limit could stop it (issue #24). `soma build --force` builds again anyway.
+- A `.soma` file opened by double-click (or with "Open with") shows the model right away instead of the start page.
+- A FEM load case in `analyses/` can use `from model import ...` like animations and drawings. Before, it failed with "Part name ... is already taken".
+- `soma anim check` no longer reports collisions of parts the animation hides at that moment.
+- `soma anim list` and `soma drawing list` end with an error code when a file has an error.
+- Starting the render window no longer writes two harmless ResizeObserver messages into the log as errors.
 - The file tree highlights an image, STEP, mesh or video file you click, like a PDF, instead of keeping the last file highlighted. Going back to the model highlights the file open in the code again.
 
 ## [1.0.0] - 2026-11-22

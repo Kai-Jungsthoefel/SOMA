@@ -56,6 +56,16 @@ SOMA 自带智能体 SOMA AI：模型旁边的聊天窗口，不需要编程智�
 
 **Send to agent**（发送给智能体）也会把说明复制到剪贴板：把它粘贴到智能体应用中即可。标注说明会写明它在 `.soma/feedback/` 中的图片名，智能体会自己打开。没有文件访问和命令执行能力的聊天工具无法使用。
 
+## 外部智能体（MCP）
+
+SOMA 之外的智能体也可以通过 SOMA 的 MCP 服务器直接操作 SOMA：Claude Code、Codex、Cursor 或任何支持 MCP 的智能体。它可以新建或打开模型、构建模型、查看模型、保存模型；在向你展示结果之前，它在没有 SOMA 窗口的情况下工作；SOMA 未运行时它会自动启动 SOMA。Settings > General > External agents（设置 > 常规 > 外部智能体）中有各个智能体的配置命令，例如：
+
+```
+claude mcp add --scope user soma -- <SOMA 的 Python> -B -m soma mcp
+```
+
+设置页面会填入 SOMA 的 Python 路径并帮你复制命令。在那里也可以用开关关闭外部智能体。不支持 MCP 的智能体和脚本可以使用相同功能的命令：`soma app status|new|open|show|save|screenshot`。
+
 ## 功能
 
 - **内置 SOMA AI：** 与设计模型的智能体聊天，问题可直接点选，语音输入只在你的电脑上处理

@@ -102,6 +102,30 @@ Desktop, works instead of an agent in a tab:
 **Send to agent** also copies its note to the clipboard: paste it into the agent app. A markup note names its picture in `.soma/feedback/`,
 the agent opens it itself. A plain chat without access to files and commands cannot work on the model.
 
+### External agents
+
+An agent outside SOMA (Claude Code, Codex, Cursor and others that speak MCP) can also drive SOMA itself, through
+SOMA's MCP server. Connect it once: Settings > General > **External agents** shows the command for Claude Code and
+Codex and the JSON for other agent apps, each with a copy button. The agent then has tools to:
+
+- create a new model or open a `.soma` file or folder (it starts SOMA if needed),
+- build the model and look at it, as a rendered picture or as a picture of the SOMA window,
+- run the other `soma` commands (export, analysis, drawings, animations, videos) and install extra Python packages
+  for the model,
+- save the model as a `.soma` file and open its window to show you.
+
+The agent works without a visible window until it shows you the result. The window comes up earlier when SOMA has to
+ask you something (where to save, for example) or when you open the same model yourself. A window without visible
+work that the agent leaves alone for 15 minutes closes by itself; the model stays under Recent on the start page.
+
+It never takes over a window with another model. A note in the window says when an external agent is at work. The
+switch **Allow external agents** turns this off; it is on unless you change it. Agents without MCP and scripts get the
+same as commands: `soma app status`, `soma app new`, `soma app open`, `soma app show`, `soma app save`,
+`soma app screenshot` and `soma app install`.
+
+The agent in SOMA's own terminal does not use these tools, even when the MCP server is set up for all folders: it works
+in its window with the `soma` commands as before.
+
 ## SOMA AI
 
 SOMA AI is the agent built into SOMA, for everyone who does not use a coding agent yet. You talk to it in a chat, and
@@ -374,7 +398,7 @@ The folder itself is the model: there is no .soma file to save, and your files s
 
 ![Settings](../help/settings.png)
 
-1. **General**: the tabs of the agent area when a model opens, the start page (checking GitHub for new versions, the tutorial card) and the build time limit (10 minutes unless you change it, or no limit).
+1. **General**: the tabs of the agent area when a model opens, the start page (checking GitHub for new versions, the tutorial card), the build time limit (10 minutes unless you change it, or no limit) and external agents (see "External agents").
 2. **Tabs when a model opens**: up to three, the first one is in front. Each is SOMA AI, an empty terminal, one of the agents (Claude Code, OpenCode, Codex, Gemini CLI) or your own command, to start other agent harnesses or command line tools automatically. By default only SOMA AI opens.
 3. **Viewer**: mouse buttons like in your CAD program, zoom direction, perspective or orthographic, display when a model opens, units (millimetres or inches) and decimal places of measurements. With inches, measuring, the selection, the section and analyses show inches (FEM stresses in psi and forces in lbf), the model stays in millimetres and the agent learns that you work in inches. Inch screws to ASME B18.3 (`1/4-20`, `#10-32`) with their holes are among the standard parts the agent uses.
 4. **SOMA AI**: sign in and out, the model SOMA AI thinks with (with a search) and its effort, what the conversation of the open model used, what SOMA AI may do, and the note about its risks again.
