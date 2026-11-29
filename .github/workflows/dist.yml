@@ -149,7 +149,7 @@ jobs:
           cat > notes.md <<EOF
           SOMA, version ${GITHUB_REF_NAME#v}. Changes: [CHANGELOG.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md).
 
-          Each package brings Python with CadQuery, the \`soma\` library, CalculiX, Git and SOMA AI, the built-in agent. For SOMA AI you sign in with ChatGPT or an API key, or you use a CLI agent of your own (for example Claude Code or OpenCode).
+          Each package brings Python with CadQuery, the \`soma\` library, CalculiX, Git and SOMA AI, the built-in agent. For SOMA AI you sign in with ChatGPT, GitHub Copilot or an API key, or you use a CLI agent of your own (for example Claude Code or OpenCode). Agents outside SOMA, such as Claude Code, Codex or Cursor, connect through its MCP server (Settings > General > External agents).
 
           | System | File |
           |---|---|

@@ -6,6 +6,10 @@ the version is bumped.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-29
+
+SOMA 1.1. Agents outside SOMA, such as Claude Code, Codex or Cursor, can now use SOMA through its MCP server, also without a window until they show you the result. Also new: components (SOMA models inside a model), FreeCAD files without FreeCAD, inches, web search and purchased parts for SOMA AI, and sign-in with GitHub Copilot. Models made with 1.0 keep working.
+
 ### Added
 
 - External agents: agents outside SOMA, such as Claude Code, Codex or Cursor, can use SOMA through its MCP server (`soma mcp`). They create or open a model in a SOMA window, build it, look at it (a rendered picture, or the window as you see it), save it as a `.soma` file and bring the window to the front to show you, starting SOMA when it is closed. Settings > General > External agents has the setup command for each agent and a switch (on by default); the window says when an external agent is at work. The agent works without a SOMA window until it shows you the result (headless): building, rendered pictures and saving work the same, the window comes up when SOMA has to ask you something or you open the same model, and an unused one ends by itself after 15 minutes. The same tools as commands for agents without MCP and for scripts: `soma app status|new|open|show|save|screenshot`. `soma render` from any shell opens a model no window has without a window too. External agents can render videos of animations and install extra Python packages for a model. The agent in SOMA's own terminal gets none of these tools even when the MCP server is set up for all folders: it works with the `soma` commands as before.
@@ -392,7 +396,8 @@ First numbered version. It sums up the state of the prototype.
 - Extra packages: `pip install` in the terminal goes into a small environment per model, `requirements.txt` travels with the model, on another computer the app reinstalls the packages.
 - Version number on the start page, on the logo and in `project.json`.
 
-[Unreleased]: https://github.com/Kai-Jungsthoefel/SOMA/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Kai-Jungsthoefel/SOMA/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Kai-Jungsthoefel/SOMA/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Kai-Jungsthoefel/SOMA/compare/v0.11.0...v1.0.0
 [0.11.0]: https://github.com/Kai-Jungsthoefel/SOMA/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/Kai-Jungsthoefel/SOMA/compare/v0.10.1...v0.10.2
