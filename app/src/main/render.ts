@@ -166,7 +166,11 @@ export class RenderService {
       },
     });
     this.win = win;
-    win.webContents.on('console-message', (_e, level, message) => { if (level >= 2) console.error(`[render] ${message}`); });
+    // Chromium reports a ResizeObserver loop when the viewer sizes its canvas to the picture right after the window got
+    // its size: a notice without consequence (the next frame has the size), not an error worth two lines per start
+    win.webContents.on('console-message', (_e, level, message) => {
+      if (level >= 2 && !/^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/.test(message)) console.error(`[render] ${message}`);
+    });
     win.webContents.on('render-process-gone', (_e, d) => {
       console.error(`[soma] Render window ended: ${d.reason}`);
       for (const [, w] of this.waiting) w.resolve({ ok: false, error: `The render window crashed (${d.reason}).` });
