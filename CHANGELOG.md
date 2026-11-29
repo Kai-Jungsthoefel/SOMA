@@ -32,6 +32,7 @@ the version is bumped.
 - `soma anim check` no longer reports collisions of parts the animation hides at that moment.
 - `soma anim list` and `soma drawing list` end with an error code when a file has an error.
 - Starting the render window no longer writes two harmless ResizeObserver messages into the log as errors.
+- Started with a command of the `soma` tool (for example through a link named `soma` that points to the app), SOMA says that it is the app, not the tool, and ends, instead of opening another window while the command waits (issue #24).
 - The file tree highlights an image, STEP, mesh or video file you click, like a PDF, instead of keeping the last file highlighted. Going back to the model highlights the file open in the code again.
 
 ## [1.0.0] - 2026-11-22
