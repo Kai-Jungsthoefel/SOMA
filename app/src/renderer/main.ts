@@ -1406,7 +1406,9 @@ async function onProject(p: ProjectInfo): Promise<void> {
   void refreshSaveState();
   // The tabs of Settings > General (issue #18). Ready when the agent area shows what it should (the loading screen of
   // "New model" waits for it)
-  const agentReady = openTabs(appSettings.settings.open);
+  // Headless (E113): no agent CLI or SOMA AI in a window nobody sees, the tabs open when it is shown
+  tabsWaiting = await api.external.headless();
+  const agentReady = tabsWaiting ? Promise.resolve() : openTabs(appSettings.settings.open);
   void refreshAgents();
   const st = await api.build.status();
   renderBuild(st);
@@ -2030,6 +2032,10 @@ function revealChat(s: ChatState): void {
  * The tabs of Settings > General for a model that opens, in their order, then the chosen one to the front. A command is
  * typed into a terminal in the model folder like an agent from the + menu: when it ends, the shell stays.
  */
+/** The tabs of a headless window, opened when it is shown (api.external.onShown). */
+let tabsWaiting = false;
+api.external.onShown(() => { if (tabsWaiting && project) { tabsWaiting = false; void openTabs(appSettings.settings.open); } });
+
 async function openTabs(o: OpenPrefs): Promise<void> {
   const tabs = o.tabs.length ? o.tabs : DEFAULT_SETTINGS.open.tabs;
   const hasAi = tabs.some((t) => t.kind === 'ai');

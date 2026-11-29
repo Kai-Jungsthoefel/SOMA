@@ -781,6 +781,10 @@ export interface SomaApi {
     info(): Promise<ExternalInfo>;
     /** An external agent did something in this window (`what`: open, save, screenshot …). */
     onActivity(cb: (what: string) => void): void;
+    /** This window works without showing itself (headless, E113): an external agent opened it. */
+    headless(): Promise<boolean>;
+    /** The headless window was shown: it is a normal window from now on. */
+    onShown(cb: () => void): void;
   };
 }
 

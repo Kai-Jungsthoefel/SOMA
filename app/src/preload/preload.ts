@@ -200,6 +200,8 @@ const api: SomaApi = {
   external: {
     info: () => ipcRenderer.invoke('external:info'),
     onActivity: (cb) => { ipcRenderer.on('external:activity', (_e, what) => cb(String(what))); },
+    headless: () => ipcRenderer.invoke('external:headless'),
+    onShown: (cb) => { ipcRenderer.on('external:shown', () => cb()); },
   },
   // Nur im Testmodus: vorbereitete Antworten für native Dialoge
   test: process.env.SOMA_TEST === '1'

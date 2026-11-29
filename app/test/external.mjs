@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { checker, cleanup, sleep, startApp } from './harness.mjs';
+import { electronExe } from '../scripts/electron-local.mjs';
 
 const t = checker();
 const { check } = t;
@@ -50,6 +51,13 @@ const isPng = (img) => !!img && img.mimeType === 'image/png' && Buffer.from(img.
 const killPid = (pid) => { if (pid) try { spawnSync(process.platform === 'win32' ? 'taskkill' : 'kill', process.platform === 'win32' ? ['/PID', String(pid), '/T', '/F'] : ['-9', String(pid)], { windowsHide: true }); } catch { /* gone */ } };
 
 // Headless windows of the test end after 40 s unused instead of 15 min (main.ts)
+// A link named soma that points to the app (issue #24): the app says so and ends instead of opening a window
+{
+  const r = spawnSync(process.env.SOMA_TEST_EXE || electronExe(path.resolve('.')), [...(process.env.SOMA_TEST_EXE ? [] : ['.']), 'render', '--view', 'top'],
+    { encoding: 'utf8', timeout: 60000, windowsHide: true, env: { ...process.env, SOMA_USER_DATA: path.join(os.tmpdir(), 'soma-external-argv') } });
+  check('the app started with a soma command says it is the app and ends', r.status === 2 && /not the soma command line tool/.test(r.stderr ?? ''), `${r.status} ${r.stderr}`);
+  cleanup(path.join(os.tmpdir(), 'soma-external-argv'));
+}
 const app = await startApp({ name: 'external', env: { SOMA_HEADLESS_IDLE_S: '40' } });
 const { ev, waitFor } = app;
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-external-out-'));
@@ -58,6 +66,7 @@ let otherPid = null;
 let askPid = null;
 let renderPid = null;
 let idlePid = null;
+let switchPid = null;
 try {
   await waitFor('model open and built', () => window.__t?.status?.().state === 'ok', 120000);
   const info = await ev(() => window.soma.project.current());
@@ -236,7 +245,14 @@ try {
   check('the soma tool points pip to install_packages', r.isError === true && /install_packages/.test(text(r)), text(r));
 
   // 13) Switched off in the settings: no external key any more, the tools say why
+  r = await mcp.tool('new_model', { name: 'Switch test' });
+  switchPid = files().find((e) => e.model?.name === 'Switch test')?.pid ?? null;
   await ev(() => window.soma.settings.set({ external: { allow: false } }));
+  // Every window is a process of its own: the others follow settings.json (watched every 2 s)
+  const keyOf = (pid) => { try { return JSON.parse(fs.readFileSync(path.join(app.ud, 'bridges', `${pid}.json`), 'utf8')).external ?? null; } catch { return 'gone'; } };
+  let followed = false;
+  for (let i = 0; i < 40 && switchPid && !followed; i++) { await sleep(250); followed = keyOf(switchPid) === null; }
+  check('switched off in one window: the other windows take their external key away too', !!switchPid && followed, String(keyOf(switchPid)));
   mine = files().find((e) => e.model?.id === info.id);
   check('switched off: the external key is gone from the file', !!mine && !mine.external && !!mine.token);
   r = await mcp.tool('render', { folder: dir });
@@ -252,6 +268,10 @@ try {
   cleanup(offUd);
   check('… status without a window says they are switched off', /switched off/.test(text(r)) && !/starts SOMA/.test(text(r)), text(r));
   await ev(() => window.soma.settings.set({ external: { allow: true } }));
+  followed = false;
+  for (let i = 0; i < 40 && switchPid && !followed; i++) { await sleep(250); followed = typeof keyOf(switchPid) === 'string' && keyOf(switchPid) !== 'gone'; }
+  check('… and offer it again when switched on', followed, String(keyOf(switchPid)));
+  killPid(switchPid);
   r = await mcp.tool('status');
   check('switched on again: status sees the model', !r.isError && text(r).includes(dir), text(r).slice(0, 200));
 } catch (err) {
@@ -260,7 +280,7 @@ try {
 }
 if (mcp && process.env.SOMA_TEST_VERBOSE) console.log(mcp.err());
 mcp?.close();
-for (const pid of [otherPid, askPid, renderPid, idlePid]) killPid(pid);
+for (const pid of [otherPid, askPid, renderPid, idlePid, switchPid]) killPid(pid);
 await app.stop();
 await sleep(300);
 cleanup(out);

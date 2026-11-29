@@ -17,7 +17,7 @@ import { ProjectController } from './projects';
 import { terminalEnv } from './terminals';
 import { readHelp, readHelpImage } from './help';
 import { initLog, log } from './log';
-import { adoptLoginShellPath, appIcon, editBackupsDir, helpDir, libraryBackupsDir, logsDir, pythonExe, skillDirs, skillsDir, thumbnailsDir, userDataDir, userSkillsDir, workspacesDir } from './paths';
+import { adoptLoginShellPath, appIcon, editBackupsDir, helpDir, libraryBackupsDir, logsDir, pythonExe, settingsFile, skillDirs, skillsDir, thumbnailsDir, userDataDir, userSkillsDir, workspacesDir } from './paths';
 import { samePath } from './animations';
 import { SOMA_VERSION } from '../shared/version';
 import { readSettings, writeSettings } from './settings';
@@ -100,6 +100,24 @@ function startFailed(why: string): void {
 }
 /** A file (or for --soma-window a folder) that came before the window could take it: opened once the window has loaded. */
 let pendingFile: string | null = argOpen ?? fileFromArgv(process.argv);
+/**
+ * The app started with a command of the `soma` tool (`render`, `build` …): a link or alias named `soma` that points to the
+ * app instead of the tool (issue #24, an AppImage linked as ~/.local/bin/soma). It would open another window and the
+ * command would wait for nothing. Say so and end, before any window or lock.
+ */
+const SOMA_COMMANDS = new Set(['build', 'render', 'export', 'anim', 'drawing', 'analyze', 'component', 'cadquery', 'fcstd', 'glb', 'mcp', 'app', 'env', 'serve']);
+{
+  const first = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-'));
+  if (first && SOMA_COMMANDS.has(first) && !fs.existsSync(path.resolve(first))) {
+    // Written synchronously: process.exit right after would cut a pending write to a pipe
+    try {
+      fs.writeSync(2, `This is the SOMA app, not the soma command line tool, so "${first}" does nothing here.\n`
+        + 'A command or link named soma points to the app. The tool is in SOMA\'s Python environment; SOMA\'s terminals have it '
+        + 'on the PATH (remove the link or alias, or put it after SOMA on the PATH). Agents outside SOMA use soma mcp, see Settings > General > External agents.\n');
+    } catch { /* no console */ }
+    process.exit(2);
+  }
+}
 // The lock only tells whether another SOMA runs with the same app data. Then Chromium's own storage (local storage,
 // caches) stays with the first one, this window gets its own, removed when it ends. Models and settings are shared, a
 // model is open in one window only (openlock.ts)
@@ -152,7 +170,12 @@ function revealWindow(): void {
   const was = headless;
   headless = false;
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-  if (was) { console.log('[soma] headless window shown'); if (process.platform === 'darwin') void app.dock?.show(); }
+  if (was) {
+    console.log('[soma] headless window shown');
+    if (process.platform === 'darwin') void app.dock?.show();
+    // The renderer opens the tabs of Settings > General now (an agent CLI must not start in a window nobody sees)
+    if (win && !win.isDestroyed()) win.webContents.send('external:shown');
+  }
   if (!win || win.isDestroyed() || testWindowMode === '1' || testWindowMode === 'offscreen') return;
   if (win.isMinimized()) win.restore();
   win.show();
@@ -161,12 +184,16 @@ function revealWindow(): void {
   if (!win.isFocused()) win.flashFrame(true);
 }
 
-/** A headless window nobody asked anything of for a while ends: its model stays among the recent ones (leave). */
+/**
+ * A headless window nobody asked anything of for a while ends: its model stays among the recent ones (leave). Never while
+ * a request runs (a video can take longer than the limit): the limit counts from the end of the last one.
+ */
+let busyRequests = 0;
 function touchHeadless(): void {
   if (!headless) return;
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (!headless || !win || win.isDestroyed()) return;
+    if (!headless || !win || win.isDestroyed() || busyRequests > 0) return;
     console.log('[soma] headless window unused, closing');
     win.close();
   }, HEADLESS_IDLE_MS);
@@ -357,6 +384,7 @@ function registerIpc(ctl: ProjectController): void {
   // Links aus Markdown-Dateien (E51). Nur Web und Mail: file:, Programme und eigene Protokolle könnten etwas ausführen.
   // „Send to agent“ legt den Text auch in die Zwischenablage, für Agenten-Apps außerhalb der App (Claude Desktop, Codex-App)
   ipcMain.handle('external:info', () => externalInfo());
+  ipcMain.handle('external:headless', () => headless);
   ipcMain.handle('app:copyText', (_e, text: unknown): FileOpResult => {
     if (typeof text !== 'string' || text.length > 1_000_000) return { ok: false, error: 'Nothing to copy.' };
     if (process.env.SOMA_TEST === '1') testClipboard = text; else clipboard.writeText(text);
@@ -757,17 +785,25 @@ app.whenReady().then(async () => {
     // An external agent (E113) at work: the window says so, the user should know who changes the model
     if (external && route !== 'status' && !headless && win && !win.isDestroyed()) win.webContents.send('external:activity', route);
     // Looking around (status of every window) is no work on this model: only real requests keep a headless window
-    if (route !== 'status') touchHeadless();
-    const r = await handleExternal(route, body, {
-      win: () => win, ctl: () => controller, version: SOMA_VERSION,
-      headless: () => headless, reveal: revealWindow, openError: () => openError,
-      newWindow: (o) => ('create' in o ? openInNewWindow(o.create, true, o.headless) : openInNewWindow(o.target, false, o.headless)),
-    });
-    if (r) return r;
-    if (!controller) return { status: 503, body: { ok: false, error: 'The app has no window right now.' } };
-    if (route === 'render') return controller.renderForAgent(body);
-    return { status: 404, body: { ok: false, error: `Unknown request: ${route}` } };
+    const work = route !== 'status';
+    if (work) { busyRequests++; touchHeadless(); }
+    try {
+      const r = await handleExternal(route, body, {
+        win: () => win, ctl: () => controller, version: SOMA_VERSION,
+        headless: () => headless, reveal: revealWindow, openError: () => openError,
+        newWindow: (o) => ('create' in o ? openInNewWindow(o.create, true, o.headless) : openInNewWindow(o.target, false, o.headless)),
+      });
+      if (r) return r;
+      if (!controller) return { status: 503, body: { ok: false, error: 'The app has no window right now.' } };
+      if (route === 'render') return controller.renderForAgent(body);
+      return { status: 404, body: { ok: false, error: `Unknown request: ${route}` } };
+    } finally {
+      if (work) { busyRequests--; touchHeadless(); }
+    }
   }, { allowExternal: readSettings().settings.external.allow, version: SOMA_VERSION });
+  // The switch for external agents is changed in one window, every SOMA window is a process of its own: each one follows
+  // settings.json, so no window keeps offering itself after the user switched external agents off somewhere
+  fs.watchFile(settingsFile(), { interval: 2000 }, () => setExternalAllowed(readSettings().settings.external.allow));
   createWindow();
 });
 app.on('window-all-closed', () => { console.log('[soma] quit'); stopBridge(); stopWarm(); voice.shutdown(); app.quit(); });
