@@ -695,6 +695,45 @@ def cmd_analyze(args):
     return 0
 
 
+def cmd_mcp(args):
+    """MCP server for external agents (E113)."""
+    from . import mcp
+    return mcp.main()
+
+
+def cmd_app(args):
+    """The tools of `soma mcp` as commands (E113): for agents without MCP and for scripts."""
+    from . import mcp
+    project = str(Path(args.project).resolve()) if getattr(args, "project", None) else None
+    if args.action == "status":
+        tool, targs = "status", {}
+    elif args.action == "new":
+        tool, targs = "new_model", {"name": args.name or "", "show": args.show}
+    elif args.action == "open":
+        tool, targs = "open_model", {"path": str(Path(args.path).resolve()), "show": args.show}
+    elif args.action == "install":
+        tool, targs = "install_packages", {"folder": project, "packages": args.packages}
+    elif args.action == "save":
+        tool, targs = "save", {"folder": project, **({"path": str(Path(args.path).resolve())} if args.path else {})}
+    else:
+        tool, targs = args.action, {"folder": project}
+    res = mcp.call_tool(tool, targs)
+    lines = [c["text"] for c in res.get("content", []) if c.get("type") == "text"]
+    if res.get("isError"):
+        return _fail("\n".join(lines))
+    images = [c for c in res.get("content", []) if c.get("type") == "image"]
+    if args.action == "screenshot" and images:
+        import base64
+        out = Path(args.out) if args.out else Path(project) / "renders" / "window.png"
+        if not out.is_absolute():
+            out = Path(project) / out
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(base64.b64decode(images[0]["data"]))
+        lines.append(f"written: {out}")
+    print("\n".join(lines))
+    return 0
+
+
 def cmd_render(args):
     """Bild oder Video ueber die App (E58)."""
     from . import render
@@ -835,6 +874,29 @@ def main(argv=None):
     c.add_argument("--project", default=".")
     c.add_argument("--json", action="store_true")
     c.set_defaults(func=cmd_component)
+
+    m = sub.add_parser("mcp", help="MCP server for agents outside SOMA (Claude Code, Codex, Cursor ...), over stdio")
+    m.set_defaults(func=cmd_mcp)
+
+    ap_app = sub.add_parser("app", help="the SOMA app from outside: status, new, open, show, save, screenshot, install (as soma mcp offers them)")
+    acts = ap_app.add_subparsers(dest="action", required=True)
+    acts.add_parser("status", help="the running SOMA windows and their models")
+    a_new = acts.add_parser("new", help="a new model in SOMA (without a window until show), prints its folder")
+    a_new.add_argument("name", nargs="?", help="name of the model")
+    a_new.add_argument("--show", action="store_true", help="show the window right away")
+    a_open = acts.add_parser("open", help="open a .soma file or a folder in SOMA (without a window until show)")
+    a_open.add_argument("path")
+    a_open.add_argument("--show", action="store_true", help="show the window right away")
+    a_show = acts.add_parser("show", help="show the SOMA window with this model to the user (opens it if needed)")
+    a_save = acts.add_parser("save", help="save the model as a .soma file")
+    a_save.add_argument("--path", help="the .soma file (the first time, or to save under another name)")
+    a_shot = acts.add_parser("screenshot", help="picture of the SOMA window as the user sees it")
+    a_shot.add_argument("--out", help="PNG file (default: renders/window.png in the model)")
+    a_inst = acts.add_parser("install", help="install extra Python packages into the model's own environment")
+    a_inst.add_argument("packages", nargs="+")
+    for x in (a_show, a_save, a_shot, a_inst):
+        x.add_argument("--project", default=".", help="model folder (default: current folder)")
+    ap_app.set_defaults(func=cmd_app)
 
     s = sub.add_parser("serve", help="measuring service for the app (JSON lines on stdin/stdout)")
     s.set_defaults(func=cmd_serve)

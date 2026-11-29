@@ -151,6 +151,21 @@ def _connection(project):
     addr, token = os.environ.get("SOMA_APP"), os.environ.get("SOMA_APP_TOKEN")
     if addr and token:
         return addr, token
+    # The window that has this model open (several SOMA windows are separate processes, bridge.json is the newest)
+    from . import bridge
+    found = bridge.internal_connection(project)
+    if found:
+        return found
+    # No window has this model (E113 headless): SOMA opens it without showing a window, as for `soma mcp`. Only for a
+    # model folder, and only where external agents are allowed (start_window and the open request check the switch)
+    headless_error = None
+    if (Path(project) / ".soma" / "project.json").is_file():
+        try:
+            e, _ = bridge.ensure_window(project, headless=True)
+            return str(e["app"]), str(e["token"])
+        except bridge.BridgeError as err:
+            headless_error = str(err)
+    # An app from before bridges/<pid>.json writes only bridge.json
     f = bridge_file(project)
     if f:
         try:
@@ -159,6 +174,8 @@ def _connection(project):
                 return str(data["app"]), str(data["token"])
         except (OSError, ValueError):
             pass
+    if headless_error:
+        raise RenderError(f"soma render draws with SOMA, which could not open this model: {headless_error}")
     raise RenderError("soma render needs the running app: open this model in SOMA and run the command in its folder "
                       "(the app's terminals have the connection in SOMA_APP and SOMA_APP_TOKEN).")
 
