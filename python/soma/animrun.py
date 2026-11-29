@@ -829,11 +829,19 @@ def _check(root, name, step, gap):
         kind, hit = judge(m, o, eye, eye, eye, math.inf)
         at_rest[(m, o)] = kind if kind == COLLISION else None
         rest[(m, o)] = math.inf if hit is None or kind == COLLISION else hit["distance"]
+    # A part the animation hides (hide() until show(), or to the end) cannot collide meanwhile: nobody sees it
+    hidden_spans = _spans(a, duration)["hidden"]
+
+    def hidden(part, t):
+        return any(s0 <= t + 1e-9 and (t < s1 - 1e-9 or s1 >= duration - 1e-9) for s0, s1 in hidden_spans.get(part, ()))
+
     progress = Progress("soma anim check", len(times), "time steps")
     found = {}
     for t in times:
         poses = a.poses(t)
         for m, o in pairs:
+            if hidden(m, t) or hidden(o, t):
+                continue
             ma, mb = poses.get(m, eye), poses.get(o, eye)
             kind, hit = judge(m, o, np.linalg.inv(mb) @ ma, ma, mb, rest[(m, o)])
             if kind:

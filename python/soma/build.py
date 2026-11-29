@@ -177,6 +177,32 @@ LAST_RUN = None
 COMPAT_WARNING = None
 
 
+@contextlib.contextmanager
+def model_as_module(root):
+    """For a script next to the model (an analysis, E84): `from model import ...` gets the namespace of the run that just
+    happened instead of running the model again, and add_part() there adds nothing. Without this a second run would
+    register every part again ("Part name ... is already taken"). Animations and drawings do the same in their runners."""
+    import types
+    registry.IGNORE_ADD = True
+    mod_name, old_mod = None, None
+    if LAST_RUN and Path(LAST_RUN[0]).resolve().parent == Path(root).resolve() and LAST_RUN[0].stem.isidentifier():
+        script, ns = LAST_RUN
+        mod_name, old_mod = script.stem, sys.modules.get(script.stem)
+        mod = types.ModuleType(mod_name)
+        mod.__dict__.update(ns)
+        mod.__name__, mod.__file__ = mod_name, str(script)
+        sys.modules[mod_name] = mod
+    try:
+        yield
+    finally:
+        registry.IGNORE_ADD = False
+        if mod_name:
+            if old_mod is None:
+                sys.modules.pop(mod_name, None)
+            else:
+                sys.modules[mod_name] = old_mod
+
+
 def run_model(root, entry=None):
     """Fuehrt den Einstiegspunkt aus und liefert die registrierten Bauteile."""
     root = Path(root).resolve()

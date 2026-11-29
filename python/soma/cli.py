@@ -551,14 +551,15 @@ def cmd_anim(args):
             rows = [dict(x, stale=animrun.is_stale(root, x)) for x in idx.get("animations", [])]
             if args.json:
                 print(json.dumps(dict(animations=rows, errors=idx.get("errors", [])), ensure_ascii=False))
-                return 0
+                return 1 if idx.get("errors") else 0
             for x in rows:
                 print(f"\"{x['name']}\"  {x['duration']:.2f} s  {x['file']}{'  (outdated, soma anim build)' if x['stale'] else ''}")
             for e in idx.get("errors", []):
                 print(f"ERROR {e['file']}{':' + str(e['line']) if e.get('line') else ''}: {e['message']}")
             if not rows and not idx.get("errors"):
                 print("No animation built yet (soma anim build).")
-            return 0
+            # A file with an error is a failure, as for build: scripts and agents check the exit code
+            return 1 if idx.get("errors") else 0
         if not args.name:
             return _fail(f"soma anim {args.action} needs the name of the animation")
         entry = animrun.ensure(root, args.name)
@@ -627,7 +628,7 @@ def cmd_drawing(args):
             rows = [dict(x, stale=drawrun.is_stale(root, x)) for x in idx.get("drawings", [])]
             if args.json:
                 print(json.dumps(dict(drawings=rows, errors=idx.get("errors", [])), ensure_ascii=False))
-                return 0
+                return 1 if idx.get("errors") else 0
             for x in rows:
                 print(f"\"{x['name']}\"  {x['size']}  {x['scale']}  {x['pdf']}  from {x['file']}"
                       + ("  (outdated, soma drawing build)" if x["stale"] else "")
@@ -636,7 +637,8 @@ def cmd_drawing(args):
                 print(f"ERROR {e['file']}{':' + str(e['line']) if e.get('line') else ''}: {e['message']}")
             if not rows and not idx.get("errors"):
                 print("No drawing built yet (soma drawing build).")
-            return 0
+            # A file with an error is a failure, as for build: scripts and agents check the exit code
+            return 1 if idx.get("errors") else 0
         entries = idx.get("drawings", [])
         if not args.name and len(entries) != 1:
             return _fail("soma drawing info needs the name of the sheet" + (

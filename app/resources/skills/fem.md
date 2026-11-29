@@ -34,6 +34,8 @@ study.force("Bracket", faces=">X", N=(0, 0, -49))      # total force on the face
   PA, POM, PMMA, Plywood, Aluminium 6082, Steel S235, Stainless 1.4301, or your own `dict(E=, nu=, strength=, density=)`
   (MPa, g/cm³). Printed plastics use the strength across the layers unless `across_layers=False`.
   `study.set_material("Shaft", "Steel S235")` for one part.
+- The file may reuse the model's constants with `from model import ...` (for example a length for `near=`);
+  `add_part` has no effect there.
 - Parts are named as in `add_part`. All parts in one study are meshed together and **bonded where they touch** (glued),
   unless `study.contact()` says otherwise (see below). `parts=["Cover"]` adds a part without loads.
 - Faces: `faces=` takes a CadQuery selector on the part in its place in the model (`">Z"`, `"<X"`, `"%CYLINDER"`,

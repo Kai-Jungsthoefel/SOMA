@@ -230,7 +230,8 @@ def load_study(root, rel):
     import os
     os.chdir(root)
     try:
-        runpy.run_path(str(path), run_name="__soma_study__")
+        with build.model_as_module(root):
+            runpy.run_path(str(path), run_name="__soma_study__")
     except FemError as e:
         raise FemError(f"{rel}: {e}") from None
     except Exception as e:  # Fehler im Code des Agenten: Zeile nennen
