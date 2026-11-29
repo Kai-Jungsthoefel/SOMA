@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { userDataDir } from './paths';
+import { showWindowOf } from './bridge';
 
 /**
  * Several SOMA windows are separate processes with the same app data ("Open the original" of a component starts one).
@@ -33,6 +34,16 @@ export function openElsewhere(id: string): number | null {
     if (pid === process.pid || !alive(pid)) return null;
     return Date.now() - fs.statSync(f).mtimeMs < STALE_MS ? pid : null;
   } catch { return null; }
+}
+
+/**
+ * openElsewhere for the user opening a model: the other window also comes to the front, so "switch to that window"
+ * is done already. A headless window of an external agent (E113) shows itself that way.
+ */
+export function openElsewhereShown(id: string): number | null {
+  const pid = openElsewhere(id);
+  if (pid) void showWindowOf(pid).catch(() => false);
+  return pid;
 }
 
 /**

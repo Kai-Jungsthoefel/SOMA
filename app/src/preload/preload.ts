@@ -197,6 +197,10 @@ const api: SomaApi = {
   },
   openUrl: (url) => ipcRenderer.invoke('app:openUrl', url),
   copyText: (text) => ipcRenderer.invoke('app:copyText', text),
+  external: {
+    info: () => ipcRenderer.invoke('external:info'),
+    onActivity: (cb) => { ipcRenderer.on('external:activity', (_e, what) => cb(String(what))); },
+  },
   // Nur im Testmodus: vorbereitete Antworten für native Dialoge
   test: process.env.SOMA_TEST === '1'
     ? {

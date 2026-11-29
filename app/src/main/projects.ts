@@ -36,7 +36,7 @@ import {
   getSkillDefaults, readProjectJson, readSkillModes, renameProject, setLastProject, setSkillDefault, stampAppVersion, updateProjectSkills,
 } from './workspace';
 import { readZipTexts, saveProjectZip, ZIP_INFO_PATH, type ZipInfo } from './zip';
-import { claimOpen, markClosed, markOpen, openElsewhere, OPEN_ELSEWHERE } from './openlock';
+import { claimOpen, markClosed, markOpen, openElsewhereShown, OPEN_ELSEWHERE } from './openlock';
 
 /** Alles, was zu einem geöffneten Projekt gehört. Beim Wechsel wird es vollständig abgebaut. */
 interface Session {
@@ -133,6 +133,9 @@ export class ProjectController {
   /** Unsichtbares Fenster für Bilder und Videos (E58), eins für die App. */
   readonly renders = new RenderService();
 
+  /** Called when the open model changes (opened, left, saved to a file): main.ts tells external agents (bridge.ts). */
+  onModel: (() => void) | null = null;
+
   constructor(private readonly getWin: () => BrowserWindow | null, private readonly wc: WebContents) {}
 
   private send(channel: string, ...args: unknown[]) { if (!this.wc.isDestroyed()) this.wc.send(channel, ...args); }
@@ -161,6 +164,7 @@ export class ProjectController {
     s.measure.stop();
     markClosed(s.id);
     this.session = null;
+    this.onModel?.();
   }
 
   /**
@@ -168,12 +172,13 @@ export class ProjectController {
    * entspricht, verschwindet dabei (E69): Es gibt nichts, was verloren gehen könnte, und die Startseite füllt sich nicht
    * mit leeren „Neues Modell“. Alles andere bleibt liegen wie bisher.
    */
-  async leave(): Promise<void> {
+  async leave(keepUntouched = false): Promise<void> {
     const s = this.session;
     if (!s) return;
     // SOMA AI first: no request from the chat may start it again in this folder while the model is being left
     const aiGone = s.ai.dispose();
-    const untouched = await isUntouched(s.id);
+    // keepUntouched: a headless window of an external agent ends (E113); the agent still has the folder of its new model
+    const untouched = !keepUntouched && await isUntouched(s.id);
     // Die Shells halten den Ordner fest, bis sie wirklich beendet sind. SOMA AI and the commands it runs as well
     const shells = untouched ? Promise.all([s.terminals.killAllAndWait(), aiGone]) : null;
     this.close();
@@ -182,7 +187,7 @@ export class ProjectController {
   }
 
   async open(id: string): Promise<ProjectInfo> {
-    if (openElsewhere(id)) throw new Error(OPEN_ELSEWHERE);
+    if (openElsewhereShown(id)) throw new Error(OPEN_ELSEWHERE);
     // Dasselbe Modell neu öffnen (etwa „Arbeitsstand behalten“ beim Öffnen seiner Datei) verwirft es nie
     if (this.session?.id === id) this.close(); else await this.leave();
     // Taken only now: another window may have opened it while this one was leaving its model
@@ -238,6 +243,7 @@ export class ProjectController {
     else if (!installing) void env.then(buildAnims);
     const info: ProjectInfo = { ...this.info(), ...(skillsUpdated.length ? { skillsUpdated } : {}) };
     this.send('project:changed', info);
+    this.onModel?.();
     // Erst nach project:changed: Das Fenster räumt beim Projektwechsel den Viewer leer und lädt danach das Modell
     if (last) builds.adopt(last);
     return info;
@@ -655,18 +661,39 @@ export class ProjectController {
    * Modell, das bisher in einer ZIP steckte (ältere Fassung, geöffnete ZIP), wird einmal mit Rückfrage als .soma daneben
    * gespeichert. Die ZIP bleibt unverändert.
    */
-  async save(saveAs = false): Promise<SaveResult> {
+  async save(saveAs = false, target?: string): Promise<SaveResult> {
     const s = this.need();
     if (s.folder) return { cancelled: false, error: 'This model is a folder: its files are saved in place. Export › Everything as ZIP makes a copy as a file.' };
     const app = getAppState(s.id);
     let zipPath = saveAs ? undefined : app.zipPath;
+    // An external agent names the file (E113): no file dialog, but replacing another file still asks the user
+    let named = false;
+    if (target !== undefined) {
+      if (!path.isAbsolute(target)) return { cancelled: false, error: `The target must be a full path to a .soma file: ${target}` };
+      const t = modelPath(path.resolve(target));
+      if (!fs.existsSync(path.dirname(t))) return { cancelled: false, error: `The folder does not exist: ${path.dirname(t)}` };
+      if (!app.zipPath || !samePath(t, app.zipPath)) {
+        if (fs.existsSync(t)) {
+          const c = await choose(this.getWin(), {
+            title: 'Save model', message: `${path.basename(t)} already exists. Replace it?`, detail: `An external agent wants to save this model there.
+
+${t}`, buttons: ['Replace', 'Cancel'],
+          });
+          if (c !== 0) return { cancelled: true };
+        }
+        renameProject(s.id, path.basename(t, path.extname(t)));
+        named = true;
+      }
+      zipPath = t;
+    }
     if (zipPath && !fs.existsSync(path.dirname(zipPath))) zipPath = undefined; // Zielordner weg (z. B. USB-Stick ab): neu fragen
     const legacy = zipPath && !isModelFile(zipPath) ? zipPath : null;
     if (legacy) zipPath = undefined;
     /** How the file looked when it was checked: building, the snapshot and packing take a while, someone may save meanwhile. */
     let seen: string | null = null;
     let backedUp: string | null = null;
-    if (!zipPath) {
+    if (named) { /* checked above */ }
+    else if (!zipPath) {
       const pj = readProjectJson(s.id);
       const prev = legacy ?? app.zipPath;
       const name = `${safeFileName(pj?.name ?? 'Model')}${MODEL_EXT}`;
@@ -710,6 +737,7 @@ export class ProjectController {
       }
       seen = fileStamp(zipPath);
     }
+    if (!zipPath) return { cancelled: true }; // set above in every branch, this only tells TypeScript
     const warnings: string[] = [];
     if (backedUp) warnings.push(`The version that was in the file is kept as a backup: ${backedUp}`);
     let release: (() => void) | undefined;
@@ -743,6 +771,7 @@ export class ProjectController {
       patchAppState(s.id, { zipPath, savedHead: head, savedAt: Date.now() });
       this.send('save:state', await this.saveState());
       this.send('versions:changed');
+      this.onModel?.();
       return { cancelled: false, zipPath, snapshot, files: r.files, bytes: r.bytes, warnings };
     } catch (e) {
       return { cancelled: false, error: `Saving failed: ${e instanceof Error ? e.message : String(e)}` };
@@ -777,7 +806,7 @@ export class ProjectController {
     if (!isProjectId(id)) return { cancelled: false, error: 'This is not a SOMA file (.soma/project.json is missing or invalid).' };
 
     // Open in another SOMA window: nothing here may compare, replace or back up its working folder
-    if (openElsewhere(id)) return { cancelled: false, error: OPEN_ELSEWHERE };
+    if (openElsewhereShown(id)) return { cancelled: false, error: OPEN_ELSEWHERE };
     const dir = projectDir(id);
     const remember = () => patchAppState(id, { zipPath, savedHead: info?.head ?? null, savedAt: Date.now() });
 

@@ -1,5 +1,5 @@
 import { BUILD_TIME_LIMITS, DECIMALS, KNOWN_AGENTS, MAX_OPEN_TABS, NAV_PRESETS, OPEN_LIMITS, navLegend, type AgentId, type NavPreset, type OpenTab, type Projection, type SettingsPatch, type SettingsResult, type SettingsState, type ViewerPrefs } from '../shared/settings';
-import type { AboutInfo, AgentInfo, ComponentInfo, SomaApi, StorageArea, StorageEntry, StorageStats } from '../shared/types';
+import type { AboutInfo, AgentInfo, ComponentInfo, ExternalInfo, SomaApi, StorageArea, StorageEntry, StorageStats } from '../shared/types';
 import { inchDigits, MM_PER_INCH, type DisplayUnits } from '../shared/units';
 import { icon } from './icons';
 import type { SettingsPage } from './settings';
@@ -72,6 +72,26 @@ interface GeneralDeps {
   agents(): Promise<AgentInfo[]>;
   /** The start page shows the update label and the tutorial card after a change at once. */
   startChanged(): void;
+  /** How agents outside SOMA start `soma mcp` (E113). */
+  external(): Promise<ExternalInfo>;
+  copy(text: string): Promise<{ ok: boolean; error?: string }>;
+}
+
+/** A program path or argument for a command line: quoted when it has spaces or quotes. */
+const arg = (a: string) => (/[\s"']/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+
+/** Setup of `soma mcp` for the common agents. JSON for the apps that read a configuration file (Claude Desktop, Cursor). */
+export function externalSetup(cmd: string[]): { id: string; label: string; text: string }[] {
+  const line = cmd.map(arg).join(' ');
+  return [
+    { id: 'claude', label: 'Claude Code', text: `claude mcp add --scope user soma -- ${line}` },
+    { id: 'codex', label: 'Codex', text: `codex mcp add soma -- ${line}` },
+    // By hand so the arguments stay on one line; JSON.stringify quotes the strings
+    {
+      id: 'json', label: 'Other (JSON)',
+      text: `{\n  "mcpServers": {\n    "soma": {\n      "command": ${JSON.stringify(cmd[0])},\n      "args": [${cmd.slice(1).map((a) => JSON.stringify(a)).join(', ')}]\n    }\n  }\n}`,
+    },
+  ];
 }
 
 /** Value of a tab in its select: `ai`, `terminal`, `agent:<id>` or `command`. */
@@ -86,12 +106,32 @@ export class GeneralPage implements SettingsPage {
   private draft: OpenTab[] | null = null;
   private agents: AgentInfo[] = [];
 
+  private ext: ExternalInfo | null = null;
+
   constructor(private root: HTMLElement, private deps: GeneralDeps) {}
 
   show(): void {
     this.draft = null;
     this.render();
     void this.deps.agents().then((a) => { this.agents = a; if (!this.root.hidden) this.render(); }).catch(() => {});
+    void this.deps.external().then((x) => { this.ext = x; if (!this.root.hidden) this.render(); }).catch(() => {});
+  }
+
+  /** External agents (E113): the switch and the commands that connect an agent to `soma mcp`. */
+  private externalGroup(allow: boolean): HTMLElement {
+    const rows = this.ext ? externalSetup(this.ext.command).map((x) => {
+      const copy = el('button', { className: 'ibtn s', title: `Copy the setup for ${x.label}` }, icon('copy', 14, 1.8));
+      copy.dataset.ext = x.id;
+      copy.addEventListener('click', () => void this.deps.copy(x.text).then((r) => this.deps.toast(r.ok ? `Copied. ${x.id === 'json' ? 'Add it to the MCP settings of your agent app.' : 'Run it in a terminal.'}` : `Could not copy: ${r.error ?? 'unknown error'}`, r.ok ? 'ok' : 'error')));
+      return el('div', { className: 'st-ext' }, el('b', { textContent: x.label }), el('pre', { className: 'st-ext-cmd', textContent: x.text }), copy);
+    }) : [];
+    return group('External agents',
+      field('Allow external agents', 'Agents outside SOMA, such as Claude Code, Codex or Cursor, can use SOMA through its MCP server: build models, look at them, save them and open them here to show you. The window says when one is at work. Off, SOMA no longer offers itself to them.',
+        toggle('st-external', allow, 'Allow external agents', (on) => void this.patch({ external: { allow: on } }).then(() => this.render()))),
+      el('div', { className: 'st-field col' },
+        el('div', { className: 'st-fl' }, el('b', { textContent: 'Connect an agent' }),
+          el('span', { textContent: 'Run the command once, or add the JSON to the MCP settings of your agent app. The agent then has tools named soma, and can start SOMA itself when it is closed.' })),
+        el('div', { className: 'st-exts', id: 'st-ext-setup' }, ...rows)));
   }
 
   private async patch(patch: SettingsPatch): Promise<boolean> {
@@ -204,6 +244,7 @@ export class GeneralPage implements SettingsPage {
           toggle('st-tour', settings.start.tutorialCard, 'Tutorial card', (on) => start('tutorialCard', on)))),
       group('Building',
         field('Build time limit', 'A build that takes longer is stopped, so a stuck model does not keep the computer busy. Raise it for large models. Applies from the next build, you can always stop a build yourself.', limit)),
+      this.externalGroup(settings.external.allow),
     ));
   }
 }

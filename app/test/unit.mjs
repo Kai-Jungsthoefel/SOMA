@@ -630,6 +630,10 @@ try {
     S.DEFAULT_SETTINGS.ai.askWeb === true && S.applyPatch(S.DEFAULT_SETTINGS, { ai: { askWeb: false } }).settings?.ai.askWeb === false
     && /askWeb/.test(S.applyPatch(S.DEFAULT_SETTINGS, { ai: { askWeb: 'no' } }).error ?? '')
     && S.cleanSettings({ viewer: {} }).settings.ai.askWeb === true && S.cleanSettings({ ai: { askWeb: 0 } }).ignored.join() === 'ai.askWeb');
+  check('External agents are allowed by default (E113); off is kept, anything but true/false is reported',
+    S.DEFAULT_SETTINGS.external.allow === true && S.applyPatch(S.DEFAULT_SETTINGS, { external: { allow: false } }).settings?.external.allow === false
+    && /allow/.test(S.applyPatch(S.DEFAULT_SETTINGS, { external: { allow: 'no' } }).error ?? '')
+    && S.cleanSettings({ viewer: {} }).settings.external.allow === true && S.cleanSettings({ external: { allow: 1 } }).ignored.join() === 'external.allow');
   check('Belegungen: SOMA tauscht mit Umschalt/Strg wie OrbitControls, SolidWorks lässt links frei, Rhino zoomt mit Strg + rechts',
     S.navAction('soma', 'left', '') === 'rotate' && S.navAction('soma', 'left', 'ctrl') === 'pan' && S.navAction('soma', 'right', 'shift') === 'rotate'
     && S.navAction('solidworks', 'left', '') === null && S.navAction('solidworks', 'middle', 'ctrl') === 'pan' && S.navAction('rhino', 'right', 'ctrl') === 'zoom'

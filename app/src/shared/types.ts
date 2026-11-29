@@ -776,7 +776,16 @@ export interface SomaApi {
   openUrl(url: string): Promise<FileOpResult>;
   /** Text in die Zwischenablage (etwa „Send to agent“ für Agenten-Apps außerhalb der App). */
   copyText(text: string): Promise<FileOpResult>;
+  /** External agents through `soma mcp` (E113). */
+  external: {
+    info(): Promise<ExternalInfo>;
+    /** An external agent did something in this window (`what`: open, save, screenshot …). */
+    onActivity(cb: (what: string) => void): void;
+  };
 }
+
+/** How an agent outside SOMA starts `soma mcp` (E113): program and arguments, for the setup commands in the settings. */
+export interface ExternalInfo { command: string[] }
 
 /** Schnittstelle des unsichtbaren Render-Fensters (E58, render-preload.ts). */
 export interface RenderApi {

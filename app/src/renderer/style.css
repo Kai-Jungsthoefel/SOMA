@@ -1222,6 +1222,10 @@ code { font-family:var(--mono); font-size:.95em; }
 .st-tab-note { padding-left:84px; font-size:12px; color:var(--warn); }
 .st-tab-warn { display:flex; gap:8px; align-items:flex-start; font-size:12px; line-height:1.5; color:var(--tx2); }
 .st-tab-warn svg { color:var(--warn); flex-shrink:0; margin-top:2px; }
+.st-exts { display:flex; flex-direction:column; gap:8px; width:100%; }
+.st-ext { display:grid; grid-template-columns:110px 1fr auto; gap:10px; align-items:start; }
+.st-ext b { font-weight:500; font-size:12px; color:var(--tx2); padding-top:6px; }
+.st-ext-cmd { margin:0; padding:6px 9px; border-radius:6px; background:var(--term); border:1px solid var(--line); font:11.5px/1.5 var(--mono); color:var(--tx); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
 .st-seg { margin:0; }
 .st-seg button { width:auto; height:24px; padding:0 12px; }
 .st-legend { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; margin-top:8px; padding:8px 12px; border:1px solid var(--line); border-radius:7px; background:var(--s2); font-size:12px; }

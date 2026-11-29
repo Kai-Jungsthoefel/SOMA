@@ -4,19 +4,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { aboutInfo, aboutText, osName } from './about';
 import { detectAgents } from './agents';
-import { bridgeEnv, startBridge, stopBridge } from './bridge';
+import { bridgeEnv, setBridgeModel, setExternalAllowed, startBridge, stopBridge } from './bridge';
+import { bridgeModel, externalInfo, handleExternal } from './external';
 import { stopWarm, warmUp } from './build';
-import { choose, chooseInputFiles, chooseSkillFiles, setDialogHost, setTestAnswers, trashItem, type ChooseOptions } from './dialogs';
+import { choose, chooseInputFiles, chooseSkillFiles, setBeforeDialog, setDialogHost, setTestAnswers, trashItem, type ChooseOptions } from './dialogs';
 import { viewDxf } from './dxf';
 import { componentSource, insertModel, isModelFolder, listOrError, relinkComponent, unlinkComponent, updateComponents } from './components';
-import { openElsewhere, OPEN_ELSEWHERE } from './openlock';
+import { openElsewhereShown, OPEN_ELSEWHERE } from './openlock';
 import { readZipTexts, ZIP_INFO_PATH } from './zip';
 import { backupText, createEntry, entryPath, importInputs, listFiles, renameEntry, resolveInside, saveFeedbackImage, trashEntry, writeProjectText } from './files';
 import { ProjectController } from './projects';
 import { terminalEnv } from './terminals';
 import { readHelp, readHelpImage } from './help';
 import { initLog, log } from './log';
-import { adoptLoginShellPath, appIcon, editBackupsDir, helpDir, libraryBackupsDir, logsDir, pythonExe, skillDirs, skillsDir, thumbnailsDir, userDataDir, userSkillsDir } from './paths';
+import { adoptLoginShellPath, appIcon, editBackupsDir, helpDir, libraryBackupsDir, logsDir, pythonExe, skillDirs, skillsDir, thumbnailsDir, userDataDir, userSkillsDir, workspacesDir } from './paths';
+import { samePath } from './animations';
 import { SOMA_VERSION } from '../shared/version';
 import { readSettings, writeSettings } from './settings';
 import { checkUpdate } from './updates';
@@ -71,8 +73,31 @@ function fileFromArgv(argv: string[], cwd = process.cwd()): string | null {
  */
 const WINDOW_FLAG = '--soma-window';
 const OPEN_FLAG = '--soma-open=';
+/** A new model in a window of its own, for an external agent (E113): the name follows the flag. */
+const NEW_FLAG = '--soma-new=';
 const ownWindow = process.argv.includes(WINDOW_FLAG);
 const argOpen = process.argv.find((a) => a.startsWith(OPEN_FLAG))?.slice(OPEN_FLAG.length) || null;
+const argNew = ownWindow ? process.argv.find((a) => a.startsWith(NEW_FLAG))?.slice(NEW_FLAG.length) || null : null;
+/**
+ * Headless (E113): a window an external agent works in without showing it, until it calls show, the app has to ask the
+ * user something (dialogs.ts), or the user opens the same model. Unused for a while, it ends by itself.
+ */
+const HEADLESS_FLAG = '--soma-headless';
+let headless = ownWindow && process.argv.includes(HEADLESS_FLAG);
+const HEADLESS_IDLE_MS = (Number(process.env.SOMA_HEADLESS_IDLE_S) || 15 * 60) * 1000;
+let idleTimer: NodeJS.Timeout | null = null;
+/**
+ * Why the model this window was started for (--soma-open, --soma-new) did not open: a broken file, a question the user
+ * cancelled. The status of the window tells an external agent at once (instead of waiting for a model that never comes),
+ * the log keeps it. A headless window that has nothing to show then ends after a while.
+ */
+let openError: string | null = null;
+let startTarget: string | null = argOpen;
+function startFailed(why: string): void {
+  openError = why;
+  console.error(`[soma] The model this window was started for did not open: ${why}`);
+  if (headless) setTimeout(() => { if (headless && win && !win.isDestroyed() && !controller?.session) win.close(); }, 20_000);
+}
 /** A file (or for --soma-window a folder) that came before the window could take it: opened once the window has loaded. */
 let pendingFile: string | null = argOpen ?? fileFromArgv(process.argv);
 // The lock only tells whether another SOMA runs with the same app data. Then Chromium's own storage (local storage,
@@ -82,14 +107,15 @@ const firstInstance = app.requestSingleInstanceLock();
 const sessionDir = !firstInstance ? path.join(app.getPath('userData'), 'window-sessions', String(process.pid)) : null;
 if (sessionDir) app.setPath('sessionData', sessionDir);
 
-/** Starts another SOMA window for a model (.soma file or folder). */
-function openInNewWindow(target: string): void {
-  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), WINDOW_FLAG, `${OPEN_FLAG}${target}`];
-  console.log(`[soma] new window for ${target}`);
+/** Starts another SOMA window for a model (.soma file or folder), or for a new model. Returns its process id. */
+function openInNewWindow(target: string, create = false, hidden = false): number | null {
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), WINDOW_FLAG, ...(hidden ? [HEADLESS_FLAG] : []), create ? `${NEW_FLAG}${target}` : `${OPEN_FLAG}${target}`];
+  console.log(`[soma] new${hidden ? ' headless' : ''} window for ${create ? `a new model “${target}”` : target}`);
   const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore', env: { ...process.env, SOMA_TEST_START: undefined } });
   // Without a listener a failed start would end this process as an uncaught error
   child.on('error', (e) => console.error(`[soma] Could not start a new window for ${target}:`, e));
   child.unref();
+  return child.pid ?? null;
 }
 
 /** Window sessions of SOMA windows that are gone (crash, or the folder was still busy when they ended). */
@@ -111,10 +137,39 @@ app.on('open-file', (e, f) => { e.preventDefault(); if (rendererReady) openInNew
 function deliverFile(f: string): void {
   console.log(`[soma] open file from the system: ${f}`);
   if (!win || win.isDestroyed() || !rendererReady) { pendingFile = f; return; }
+  if (headless) { win.webContents.send('app:openFile', f); return; }
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
   win.webContents.send('app:openFile', f);
+}
+
+/**
+ * Brings the window to the front, a headless one becomes a normal window for good. Windows may only flash it in the
+ * taskbar when another program has the focus. Invisible test windows stay invisible.
+ */
+function revealWindow(): void {
+  const was = headless;
+  headless = false;
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+  if (was) { console.log('[soma] headless window shown'); if (process.platform === 'darwin') void app.dock?.show(); }
+  if (!win || win.isDestroyed() || testWindowMode === '1' || testWindowMode === 'offscreen') return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.moveTop();
+  win.focus();
+  if (!win.isFocused()) win.flashFrame(true);
+}
+
+/** A headless window nobody asked anything of for a while ends: its model stays among the recent ones (leave). */
+function touchHeadless(): void {
+  if (!headless) return;
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (!headless || !win || win.isDestroyed()) return;
+    console.log('[soma] headless window unused, closing');
+    win.close();
+  }, HEADLESS_IDLE_MS);
 }
 
 /** The window has loaded (did-finish-load): it can take files. isLoading() can still be true then (frames). */
@@ -122,7 +177,12 @@ let rendererReady = false;
 
 /** Opens a model file the system named (or, in a window of its own, a model folder). Only existing .soma or .zip files. */
 async function openModelFile(ctl: ProjectController, file: string): Promise<OpenResult> {
-  if (ownWindow && file === argOpen && fs.existsSync(file) && fs.statSync(file).isDirectory()) return ctl.openFolder(file);
+  if (ownWindow && file === argOpen && fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+    // A working folder of the app itself (an external agent shows a model it worked on, E113): open it as that model
+    const id = path.basename(file);
+    if (isProjectId(id) && samePath(path.dirname(path.resolve(file)), workspacesDir())) return ctl.openKnown(id);
+    return ctl.openFolder(file);
+  }
   if (!file || !path.isAbsolute(file) || !/\.(soma|zip)$/i.test(file)) return { cancelled: false, error: `Not a SOMA model file: ${file}` };
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return { cancelled: false, error: `The file was not found: ${file}` };
   return ctl.openZipFile(file);
@@ -166,7 +226,16 @@ function registerIpc(ctl: ProjectController): void {
     if (r.error) throw new Error(r.error);
     return r.opened ? ctl.info() : null;
   });
-  ipcMain.handle('project:openFile', (_e, file: unknown) => openModelFile(ctl, String(file ?? '')));
+  ipcMain.handle('project:openFile', async (_e, file: unknown) => {
+    const f = String(file ?? '');
+    // The model of the start (E113): whether it opened is the window's answer to the external agent that started it
+    const atStart = f === startTarget;
+    if (atStart) startTarget = null;
+    let r: OpenResult;
+    try { r = await openModelFile(ctl, f); } catch (e) { if (atStart) startFailed(e instanceof Error ? e.message : String(e)); throw e; }
+    if (atStart && (r.error || r.cancelled) && !ctl.session) startFailed(r.error ?? 'Opening was cancelled in SOMA.');
+    return r;
+  });
   ipcMain.handle('project:saveState', () => ctl.saveState());
   ipcMain.handle('project:save', (_e, saveAs?: boolean) => ctl.save(!!saveAs));
   ipcMain.handle('project:openZip', () => ctl.openZip());
@@ -246,7 +315,7 @@ function registerIpc(ctl: ProjectController): void {
       try {
         const t = (await readZipTexts(src.path, [ZIP_INFO_PATH]))[ZIP_INFO_PATH];
         const id = t ? (JSON.parse(t) as { id?: unknown }).id : null;
-        if (typeof id === 'string' && openElsewhere(id)) return { cancelled: false, error: OPEN_ELSEWHERE };
+        if (typeof id === 'string' && openElsewhereShown(id)) return { cancelled: false, error: OPEN_ELSEWHERE };
       } catch { /* the new window reads the file and says what is wrong */ }
     }
     openInNewWindow(src.path);
@@ -287,6 +356,7 @@ function registerIpc(ctl: ProjectController): void {
   });
   // Links aus Markdown-Dateien (E51). Nur Web und Mail: file:, Programme und eigene Protokolle könnten etwas ausführen.
   // „Send to agent“ legt den Text auch in die Zwischenablage, für Agenten-Apps außerhalb der App (Claude Desktop, Codex-App)
+  ipcMain.handle('external:info', () => externalInfo());
   ipcMain.handle('app:copyText', (_e, text: unknown): FileOpResult => {
     if (typeof text !== 'string' || text.length > 1_000_000) return { ok: false, error: 'Nothing to copy.' };
     if (process.env.SOMA_TEST === '1') testClipboard = text; else clipboard.writeText(text);
@@ -450,6 +520,7 @@ function registerIpc(ctl: ProjectController): void {
       // starts pi with the new ones, the conversation goes on. An answer pi is working on ends first (restart waits for it)
       if (r.ok && r.settings.viewer.units !== before.viewer.units) ctl.session?.ai.restart('other units');
       else if (r.ok && r.settings.ai.askWeb !== before.ai.askWeb) ctl.session?.ai.restart('websites asked or not');
+      if (r.ok) setExternalAllowed(r.settings.external.allow);
       return r;
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e), ...readSettings() }; }
   });
@@ -573,7 +644,7 @@ const testWindowMode = process.env.SOMA_HIDDEN;
 
 function createWindow(): void {
   win = new BrowserWindow({
-    width: 1600, height: 950, title: 'SOMA', icon: appIcon(), backgroundColor: '#121417', show: testWindowMode !== '1' && testWindowMode !== 'offscreen',
+    width: 1600, height: 950, title: 'SOMA', icon: appIcon(), backgroundColor: '#121417', show: !headless && testWindowMode !== '1' && testWindowMode !== 'offscreen',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -582,10 +653,17 @@ function createWindow(): void {
   });
   win.setMenuBarVisibility(false);
   allowMicrophone(win);
-  if (testWindowMode === 'offscreen') { win.setBounds({ x: -20000, y: -20000, width: 1600, height: 950 }); win.showInactive(); }
+  if (testWindowMode === 'offscreen') { win.setBounds({ x: -20000, y: -20000, width: 1600, height: 950 }); if (!headless) win.showInactive(); }
+  if (headless) {
+    if (process.platform === 'darwin') app.dock?.hide();
+    touchHeadless();
+    // The app has to ask the user (where to save, replace a file, set up a folder): the window comes up for it
+    setBeforeDialog(() => { if (headless) revealWindow(); });
+  }
   const wc = win.webContents;
   const ctl = new ProjectController(() => win, wc);
   controller = ctl;
+  ctl.onModel = () => setBridgeModel(bridgeModel(ctl));
   registerIpc(ctl);
   // Stürzt der Anzeigeprozess ab, steht der Grund im Protokoll (sonst bliebe nur ein schwarzes Fenster).
   wc.on('render-process-gone', (_e, d) => onRendererGone(wc, d.reason, d.exitCode));
@@ -595,6 +673,11 @@ function createWindow(): void {
     rendererReady = true;
     // Started by a double-click on a .soma file: open it right away
     if (pendingFile) { const f = pendingFile; pendingFile = null; deliverFile(f); return; }
+    // Started by an external agent for a new model (E113)
+    if (argNew) {
+      void ctl.create(argNew).catch((e) => startFailed(`The new model could not be created: ${e instanceof Error ? e.message : String(e)}`));
+      return;
+    }
     // Die App beginnt auf der Startseite, dort stehen die zuletzt geöffneten Modelle (E69). Ein Arbeitsstand von vor einem
     // Absturz ist dort zu finden. Nur die Tests öffnen gleich das letzte Modell, sonst ein neues (SOMA_TEST_START=home nicht).
     if (process.env.SOMA_TEST !== '1' || process.env.SOMA_TEST_START === 'home') return;
@@ -611,6 +694,9 @@ function createWindow(): void {
     if (allowClose) return;
     e.preventDefault();
     void (async () => {
+      // Headless: the user never saw this window, nobody to ask. The work stays among the recent models (leave)
+      // A new model the agent made stays even if it is still the template: the agent may come back to its folder
+      if (headless) { await ctl.leave(true).catch(() => {}); allowClose = true; win?.close(); return; }
       const st = await askEditor<{ dirty?: string[] }>(wc, 'status', {});
       const ok = await ctl.confirmClose({
         dirty: Array.isArray(st.dirty) ? st.dirty.map(String) : [],
@@ -667,11 +753,21 @@ app.whenReady().then(async () => {
   warmUp();
   sweepDiscarded(); // Reste verworfener Modelle (E69) vom letzten Mal
   renameOldSkillFiles(skillDirs()); // eigene Fassungen unter den Kennungen bis 0.5.0 (E87)
-  await startBridge(async (route, body) => {
+  await startBridge(async (route, body, external) => {
+    // An external agent (E113) at work: the window says so, the user should know who changes the model
+    if (external && route !== 'status' && !headless && win && !win.isDestroyed()) win.webContents.send('external:activity', route);
+    // Looking around (status of every window) is no work on this model: only real requests keep a headless window
+    if (route !== 'status') touchHeadless();
+    const r = await handleExternal(route, body, {
+      win: () => win, ctl: () => controller, version: SOMA_VERSION,
+      headless: () => headless, reveal: revealWindow, openError: () => openError,
+      newWindow: (o) => ('create' in o ? openInNewWindow(o.create, true, o.headless) : openInNewWindow(o.target, false, o.headless)),
+    });
+    if (r) return r;
     if (!controller) return { status: 503, body: { ok: false, error: 'The app has no window right now.' } };
     if (route === 'render') return controller.renderForAgent(body);
     return { status: 404, body: { ok: false, error: `Unknown request: ${route}` } };
-  });
+  }, { allowExternal: readSettings().settings.external.allow, version: SOMA_VERSION });
   createWindow();
 });
 app.on('window-all-closed', () => { console.log('[soma] quit'); stopBridge(); stopWarm(); voice.shutdown(); app.quit(); });

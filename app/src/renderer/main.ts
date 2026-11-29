@@ -292,6 +292,8 @@ const generalPage = new GeneralPage($('st-general'), {
   current: () => appSettings, set: (patch) => changeSettings(patch), toast,
   agents: () => api.agents.detect(),
   startChanged: () => { renderTourCard(); if (!$('start').hidden) void renderUpdate(); },
+  external: () => api.external.info(),
+  copy: (text) => api.copyText(text),
 });
 const viewerPage = new ViewerPage($('st-viewer'), { current: () => appSettings, set: (patch) => changeSettings(patch), toast });
 const storagePage = new StoragePage($('st-storage'), { api: api.storage, toast });
@@ -1347,6 +1349,9 @@ const fileView = new FileView({
 const loading = new Loading();
 
 async function onProject(p: ProjectInfo): Promise<void> {
+  // Another model opened (a .soma file from the system, a window started for a model, E113): show it, not the start page
+  // the app begins on. The same model again (saved, renamed) leaves the start page as it is
+  if (project?.id !== p.id && !$('start').hidden) void showStart(false);
   project = p;
   // Created behind the loading screen: it stays until viewer, files and agent panel have loaded this model (end of function)
   const screen = loading.active;
@@ -1582,6 +1587,19 @@ async function doBuild(): Promise<void> {
   if (!r.ok) { toast('Not everything could be saved (see the note in the code panel). The build waits until then.', 'error'); return; }
   await api.build.run();
 }
+// An agent outside SOMA at work in this window (E113, soma mcp): the user should know who changes the model. Once a
+// minute at most, an agent takes many steps in a row
+const EXTERNAL_WHAT: Record<string, string> = {
+  screenshot: 'looks at this window', save: 'saves the model', show: 'shows you the model',
+  open: 'opens a model in a new window', new: 'creates a new model in a new window',
+};
+let externalShown = 0;
+api.external.onActivity((what) => {
+  // A picture has its own notice (render:notice), which would replace this one at once
+  if (what === 'render' || Date.now() - externalShown < 60_000) return;
+  externalShown = Date.now();
+  toast(`An external agent ${EXTERNAL_WHAT[what] ?? 'works with SOMA'}. Settings › General › External agents turns this off.`, 'info');
+});
 // A .soma file from the system (double-click, "Open with"): like Open, after asking about unsaved text in the editor
 api.project.onOpenFile((file) => void (async () => {
   if (!(await leaveEditor('Open model'))) return;
