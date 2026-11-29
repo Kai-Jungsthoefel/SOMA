@@ -115,7 +115,7 @@ TOOLS = [
 ]
 
 # Only for the app itself, or with a tool of their own here
-BLOCKED = {"mcp", "serve", "warm", "env", "dxfview"}
+BLOCKED = {"mcp", "app", "serve", "warm", "env", "dxfview"}
 
 
 class ToolError(Exception):
