@@ -877,8 +877,29 @@ try {
   fs.writeFileSync(path.join(wdir, 'parts', 'base.py'), 'e');
   await pause(400);
   const recreated = seen.slice(before).some((r) => /parts[\\/]base\.py$/.test(r ?? ''));
-  stopWatch();
   check('Watcher: a change after the file was replaced by renaming is seen, also in a new folder', seen.includes('model.py') && seen.some((r) => /parts[\\/]lid\.py$/.test(r ?? '')) && recreated, JSON.stringify(seen));
+  // Touching a folder (touch, chmod, cp -a) changes nothing in it: its files are not reported again (no build)
+  seen.length = 0;
+  const later = new Date(Date.now() + 60000);
+  fs.utimesSync(path.join(wdir, 'parts'), later, later);
+  fs.chmodSync(path.join(wdir, 'parts'), 0o755);
+  await pause(400);
+  check('Watcher: touching a folder does not report its files again', !seen.some((r) => /parts[\\/]base\.py$/.test(r ?? '')), JSON.stringify(seen));
+  // A venv or node_modules deeper down counts for the build (inputs/), only the top-level ones are skipped
+  fs.mkdirSync(path.join(wdir, 'inputs'));
+  await pause(100);
+  fs.mkdirSync(path.join(wdir, 'inputs', 'venv'));
+  await pause(100);
+  seen.length = 0;
+  fs.writeFileSync(path.join(wdir, 'inputs', 'venv', 'data.csv'), '1');
+  await pause(400);
+  check('Watcher: a file in a folder named venv under inputs/ is seen', seen.some((r) => /inputs[\\/]venv[\\/]data\.csv$/.test(r ?? '')), JSON.stringify(seen));
+  // Deleting a folder reports what was in it, not a path made of the folder's own name (inputs/inputs)
+  seen.length = 0;
+  fs.rmSync(path.join(wdir, 'inputs'), { recursive: true });
+  await pause(400);
+  stopWatch();
+  check('Watcher: deleting a folder reports no path that never existed', seen.some((r) => /inputs[\\/]venv/.test(r ?? '')) && !seen.some((r) => /inputs[\\/]inputs$/.test(r ?? '')), JSON.stringify(seen));
 
 } catch (e) {
   console.log('ABBRUCH:', e.message);

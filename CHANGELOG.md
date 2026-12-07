@@ -8,7 +8,7 @@ the version is bumped.
 
 ### Fixed
 
-- Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving). This also made several test suites fail on Linux.
+- Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).
 
 ## [1.1.0] - 2026-11-29
 

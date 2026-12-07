@@ -46,9 +46,24 @@ export function watchProject(dir: string, onSource: (rel: string | null) => void
   return () => { if (filesTimer) clearTimeout(filesTimer); if (drawTimer) clearTimeout(drawTimer); watcher?.close(); };
 }
 
-/** Folders not worth watching on Linux (many files, never shown or built): Git, packages, the project environment (E67). */
-const UNWATCHED = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv']);
-const unwatched = (rel: string) => UNWATCHED.has(path.basename(rel)) || /^(env|\.soma[\\/]env)$/.test(rel);
+/**
+ * Folders not worth watching on Linux (many files, never shown or built): at the top like IGNORED_TOP, deeper down only
+ * __pycache__ (isIgnored skips it at any depth). A venv or node_modules under inputs/ or components/ counts for the
+ * build on every system, so it is watched there.
+ */
+const UNWATCHED_TOP = new Set(['.git', 'node_modules', '.venv', 'venv', 'env']);
+const unwatched = (rel: string) => UNWATCHED_TOP.has(rel) || /^\.soma[\\/]env$/.test(rel) || path.basename(rel) === '__pycache__';
+
+/**
+ * What tells a folder from one made again in its place. The inode alone does not: ext4 gives a folder deleted and made
+ * again at once the same inode. Creation time where the file system has one (statx), otherwise the inode only.
+ */
+const identity = (abs: string): string | null => {
+  try {
+    const s = fs.lstatSync(abs);
+    return s.isDirectory() ? `${s.ino}:${s.birthtimeMs}` : null;
+  } catch { return null; }
+};
 
 /**
  * fs.watch for a whole folder. Windows and macOS watch recursively by themselves. Node does it on Linux file by file,
@@ -58,26 +73,50 @@ const unwatched = (rel: string) => UNWATCHED.has(path.basename(rel)) || /^(env|\
  */
 function watchTree(root: string, cb: (evt: string, rel: string) => void): fs.FSWatcher {
   if (process.platform !== 'linux') return fs.watch(root, { recursive: true }, (evt, f) => cb(evt, f ? String(f) : ''));
-  const watchers = new Map<string, fs.FSWatcher>();
+  const watchers = new Map<string, { w: fs.FSWatcher; id: string }>();
+  // Report the first folder that cannot be watched (soma.log), not every one: when the inotify limit is reached it is
+  // every folder after it
+  let failed = false;
+  const fail = (abs: string, e: unknown) => {
+    if (failed) return;
+    failed = true;
+    const code = (e as NodeJS.ErrnoException)?.code ?? String(e);
+    console.error(`Watching ${abs} failed (${code}): changes there do not start a build`
+      + (code === 'ENOSPC' ? '. The limit of inotify watches is reached (sysctl fs.inotify.max_user_watches).' : ''));
+  };
+  const drop = (rel: string) => {
+    for (const [k, x] of watchers) if (k === rel || (rel ? k.startsWith(rel + path.sep) : true)) { x.w.close(); watchers.delete(k); }
+  };
   const add = (rel: string, announce: boolean) => {
     if (watchers.has(rel) || (rel && unwatched(rel))) return;
     const abs = path.join(root, rel);
+    const id = identity(abs);
+    if (!id) return;
     let w: fs.FSWatcher;
     try {
       w = fs.watch(abs, (evt, name) => {
-        const r = name ? (rel ? path.join(rel, String(name)) : String(name)) : rel;
+        if (!name) { cb(evt, rel); return; }
+        const n = String(name);
+        // An event about the watched folder itself (deleted, moved, touched) comes with the folder's own name. Not a
+        // file in it: nothing to report here, the folder above reports it. Gone or made again: watch the new one
+        if (n === path.basename(abs) && !fs.existsSync(path.join(abs, n))) {
+          if (rel && watchers.get(rel)?.w === w && identity(abs) !== id) { drop(rel); add(rel, true); }
+          return;
+        }
+        const r = rel ? path.join(rel, n) : n;
         cb(evt, r);
-        if (evt !== 'rename' || !name) return;
+        if (evt !== 'rename') return;
         // A new folder: watch it too. Gone or replaced (deleted and made again at once): the old watchers end, a folder
-        // there now gets new ones. lstat: links are not followed, as when the watchers were set up
-        let isDir = false;
-        try { isDir = fs.lstatSync(path.join(root, r)).isDirectory(); } catch { /* gone */ }
-        for (const [k, x] of watchers) if (k === r || k.startsWith(r + path.sep)) { x.close(); watchers.delete(k); }
-        if (isDir) add(r, true);
+        // there now gets new ones. The same folder (touch, chmod, a copy keeping attributes): nothing changed in it.
+        // lstat: links are not followed, as when the watchers were set up
+        const now = identity(path.join(root, r));
+        if (now && watchers.get(r)?.id === now) return;
+        drop(r);
+        if (now) add(r, true);
       });
-    } catch { return; }
-    w.on('error', () => { w.close(); watchers.delete(rel); });
-    watchers.set(rel, w);
+    } catch (e) { fail(abs, e); return; }
+    w.on('error', (e) => { fail(abs, e); w.close(); if (watchers.get(rel)?.w === w) watchers.delete(rel); });
+    watchers.set(rel, { w, id });
     let entries: fs.Dirent[] = [];
     try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { /* gone again */ }
     for (const e of entries) {
@@ -89,5 +128,5 @@ function watchTree(root: string, cb: (evt: string, rel: string) => void): fs.FSW
   };
   add('', false);
   // What watchProject needs of an FSWatcher: close() and on('error')
-  return Object.assign(new EventEmitter(), { close: () => { for (const w of watchers.values()) w.close(); watchers.clear(); } }) as unknown as fs.FSWatcher;
+  return Object.assign(new EventEmitter(), { close: () => drop('') }) as unknown as fs.FSWatcher;
 }
