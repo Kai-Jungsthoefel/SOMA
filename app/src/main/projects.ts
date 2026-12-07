@@ -479,10 +479,11 @@ export class ProjectController {
   }
 
   /** Modelldatei im Dateimanager zeigen. Noch nicht gespeichert (oder Datei verschwunden): den Arbeitsordner öffnen. */
-  async reveal(): Promise<void> {
+  async reveal(workspace = false): Promise<void> {
     const s = this.need();
     const zip = getAppState(s.id).zipPath;
-    if (zip && fs.existsSync(zip)) shell.showItemInFolder(zip);
+    if (workspace) await shell.openPath(s.dir);
+    else if (zip && fs.existsSync(zip)) shell.showItemInFolder(zip);
     else await shell.openPath(s.dir);
   }
 
@@ -1384,6 +1385,15 @@ ${t}`, buttons: ['Replace', 'Cancel'],
       if (r.cancelled || r.error) return false;
     } else await editor.discard();
     return true;
+  }
+
+  /** The working folder of a model from the start page (a folder of the user's in folder mode) in the file manager. */
+  async revealEntry(id: string): Promise<{ ok: boolean; error?: string }> {
+    if (!isProjectId(id)) return { ok: false, error: 'This model no longer exists on this computer.' };
+    const dir = projectDir(id);
+    if (!fs.existsSync(dir)) return { ok: false, error: isFolderProject(id) ? `The folder is missing: ${dir}` : 'This model no longer exists on this computer.' };
+    const err = await shell.openPath(dir);
+    return err ? { ok: false, error: err } : { ok: true };
   }
 
   /**

@@ -1067,10 +1067,12 @@ code { font-family:var(--mono); font-size:.95em; }
 .recent-item { position:relative; display:flex; min-width:0; }
 .recent-item > .recent { flex:1; }
 /* Entfernen (E69): erst beim Überfahren, über dem Vorschaubild, neutral (Rot bleibt Statusmeldungen vorbehalten) */
-.recent-rm { position:absolute; top:7px; right:7px; width:26px; height:26px; display:flex; align-items:center; justify-content:center;
+.recent-rm, .recent-open { position:absolute; top:7px; right:7px; width:26px; height:26px; display:flex; align-items:center; justify-content:center;
   border-radius:6px; background:rgba(18,20,23,.75); color:var(--tx2); opacity:0; transition:opacity .12s; }
-.recent-item:hover .recent-rm, .recent-rm:focus-visible { opacity:1; }
-.recent-rm:hover { color:var(--tx); }
+/* Next to the remove button; the open model has only this one, so it takes the corner */
+.recent-rm ~ .recent-open { right:39px; }
+.recent-item:hover .recent-rm, .recent-rm:focus-visible, .recent-item:hover .recent-open, .recent-open:focus-visible { opacity:1; }
+.recent-rm:hover, .recent-open:hover { color:var(--tx); }
 .recent { position:relative; display:flex; flex-direction:column; border:1px solid var(--line2); border-radius:10px; background:var(--s2); overflow:hidden; text-align:left; min-width:0; }
 .recent:hover { border-color:var(--acc-line); }
 .recent.cur { border-color:var(--acc-line); }
@@ -1645,7 +1647,7 @@ body.compact .start-filter { width:auto; flex:1; min-width:0; }
 body.compact .recent-grid { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); }
 body.compact #btn-start-close { max-width:160px; }
 /* Phones have no hover: removing a recent model stays reachable */
-body.compact .recent-rm { opacity:1; }
+body.compact .recent-rm, body.compact .recent-open { opacity:1; }
 
 /* Settings and help fill the window, their navigation is a row on top, columns stack */
 body.compact .st-scrim { padding:0; }

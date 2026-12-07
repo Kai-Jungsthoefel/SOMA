@@ -1661,8 +1661,9 @@ $('btn-open-folder').addEventListener('click', () => { menus.close(); void doOpe
 $('btn-save').addEventListener('click', () => void doSave(false));
 $('btn-save-menu').addEventListener('click', () => void doSave(false));
 $('btn-saveas').addEventListener('click', () => void doSave(true));
-$('btn-reveal').addEventListener('click', () => void api.project.reveal());
+$('btn-reveal').addEventListener('click', () => void api.project.reveal(true));
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
+$('btn-reveal-work').addEventListener('click', () => void api.project.reveal(true));
 $('btn-start').addEventListener('click', () => showStart(true));
 $('btn-home').addEventListener('click', () => showStart(true));
 // Versionsnummer (E68): neben dem Namen auf der Startseite und im Hinweis des Logos
@@ -2152,7 +2153,10 @@ async function showStart(on: boolean): Promise<void> {
     card.addEventListener('click', () => { if (!cur) void openProject(p.id); showStart(false); });
     const item = el('div', { className: 'recent-item' }, card);
     item.dataset.name = p.name.toLowerCase();
-    if (cur) return item;
+    // The working folder in the file manager (model.py, print-settings.json, exports/), also for the open model
+    const openDir = el('button', { className: 'recent-open', title: `Show the working folder of “${p.name}” in Explorer`, ariaLabel: `Show ${p.name} in Explorer` }, icon('openext', 14));
+    openDir.addEventListener('click', () => void api.project.revealEntry(p.id).then((r) => { if (!r.ok) toast(r.error ?? 'Explorer could not be opened.', 'error'); }));
+    if (cur) { item.append(openDir); return item; }
     // Entfernen (E69): Arbeitsordner in den Papierkorb, die Rückfrage im Hauptprozess sagt, was dabei verloren geht
     const rm = el('button', { className: 'recent-rm', title: p.folder ? `Remove “${p.name}” from the list. The folder stays.` : `Remove “${p.name}” from this computer`, ariaLabel: `Remove ${p.name}` }, icon('trash', 14));
     rm.addEventListener('click', () => void (async () => {
@@ -2160,7 +2164,7 @@ async function showStart(on: boolean): Promise<void> {
       if (r.error) toast(r.error, 'error');
       if (r.removed) { toast(p.folder ? `“${p.name}” removed from the list. The folder stays as it is.` : `“${p.name}” removed. The working folder is in the Recycle Bin.`, 'ok'); void showStart(true); }
     })());
-    item.append(rm);
+    item.append(rm, openDir);
     return item;
   }), el('div', { id: 'start-nomatch', className: 'c3', textContent: 'No model matches the filter.', hidden: true }));
   if (!agents.length) await refreshAgents();

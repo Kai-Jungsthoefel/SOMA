@@ -50,7 +50,7 @@ In a narrow window, such as a phone, SOMA shows one view at a time instead of th
 1. **New model**: starts from a small example (a box with a lid) and opens a terminal in the model folder (Ctrl N). A loading screen shows the steps for the few seconds until the new model is loaded. The arrow next to it also offers **From CadQuery script**, which starts from an existing CadQuery script instead (see "CadQuery scripts"), and **Open folder**, which uses SOMA in a folder of yours (see "Your own folder").
 2. **Open**: opens a .soma or ZIP file (Ctrl O).
 3. **Tutorial**: **Watch video** opens the video tutorial on YouTube in your browser (7 min, from installing to export). **Start tutorial** is a short guided tour of the app with an example model, no agent needed. The cross hides the card.
-4. **Recent**: models you worked on, the newest first. The field above filters them by name. "Open" marks the model that is open right now, "never saved" one that was never saved as a .soma file. The bin on a card removes the model from this computer, a saved .soma file stays.
+4. **Recent**: models you worked on, the newest first. The field above filters them by name. "Open" marks the model that is open right now, "never saved" one that was never saved as a .soma file. The folder icon on a card opens its working folder in the file manager. The bin on a card removes the model from this computer, a saved .soma file stays.
 5. **Agents**: the agents for a terminal that SOMA found. Any other agent that runs in a terminal works too. You install them yourself. SOMA AI comes with SOMA and needs no installation (see "SOMA AI").
 6. **Help**: this guide (F1).
 7. **Settings**: general, viewer, SOMA AI, skills, shortcuts, storage and version.
@@ -295,7 +295,7 @@ Ask the agent for a technical drawing ("Make a drawing of the bracket with all d
 ![Files and the code editor](../help/code.png)
 
 1. **Search**: shows only files whose name contains the text, with their folders opened. With a "/" in the text it searches the whole path. Escape clears it.
-2. **File tree**: the model's files. Folders start collapsed, click one to open it; the folder of a file you open in the editor opens by itself. Right-click for new, rename, show in Explorer and delete. "Managed by the app" holds files SOMA writes itself.
+2. **File tree**: the model's files. Folders start collapsed, click one to open it; the folder of a file you open in the editor opens by itself. The folder icon at the top opens the working folder in the file manager. Right-click for new, rename, show in Explorer and delete. "Managed by the app" holds files SOMA writes itself.
 3. **Drop zone**: drop STEP files, images or sketches here. They go to `inputs/`, where the agent can use them.
 4. **Open files**: one tab per open file.
 5. **Linked to selection**: when on, clicking a part in the viewer jumps to its code.

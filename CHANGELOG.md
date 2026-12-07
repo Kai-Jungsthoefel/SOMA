@@ -6,6 +6,10 @@ the version is bumped.
 
 ## [Unreleased]
 
+### Added
+
+- Show the working folder in the file manager: the folder icon at the top of the Files panel now opens the working folder (before, it selected the model file), the model menu has "Show working folder" next to "Show in Explorer" (which still selects the `.soma` file), and every card under Recent has an icon next to the bin that opens that model's working folder.
+
 ## [1.1.0] - 2026-11-29
 
 SOMA 1.1. Agents outside SOMA, such as Claude Code, Codex or Cursor, can now use SOMA through its MCP server, also without a window until they show you the result. Also new: components (SOMA models inside a model), FreeCAD files without FreeCAD, inches, web search and purchased parts for SOMA AI, and sign-in with GitHub Copilot. Models made with 1.0 keep working.

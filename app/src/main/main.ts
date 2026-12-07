@@ -270,7 +270,7 @@ function registerIpc(ctl: ProjectController): void {
   ipcMain.handle('project:exportZip', () => ctl.exportZip());
   ipcMain.handle('project:createFromCadQuery', () => ctl.createFromCadQuery());
   ipcMain.handle('project:exportCadQuery', () => ctl.exportCadQuery());
-  ipcMain.handle('project:reveal', () => ctl.reveal());
+  ipcMain.handle('project:reveal', (_e, workspace?: boolean) => ctl.reveal(workspace === true));
   // Agenten-Apps (Claude Desktop, Codex-App) öffnen den Arbeitsordner selbst. `soma` finden sie über .soma/env (AGENTS.md)
   ipcMain.handle('project:copyPath', (): FileOpResult => {
     const dir = ctl.session?.dir;
@@ -284,6 +284,7 @@ function registerIpc(ctl: ProjectController): void {
     fs.mkdirSync(thumbnailsDir(), { recursive: true });
     fs.writeFileSync(path.join(thumbnailsDir(), `${ctl.session.id}.jpg`), Buffer.from(m[1], 'base64'));
   });
+  ipcMain.handle('project:revealEntry', (_e, id: string) => ctl.revealEntry(String(id)));
   ipcMain.handle('project:remove', (_e, id: string) => ctl.remove(String(id)));
   ipcMain.handle('project:viewFile', (_e, rel: unknown) => ctl.viewFile(rel));
   ipcMain.handle('project:thumb', (_e, id: string) => {
