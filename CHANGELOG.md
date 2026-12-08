@@ -8,7 +8,7 @@ the version is bumped.
 
 ### Added
 
-- Show the working folder in the file manager: the folder icon at the top of the Files panel now opens the working folder (before, it selected the model file), the model menu has "Show working folder" next to "Show in Explorer" (which still selects the `.soma` file), and every card under Recent has an icon next to the bin that opens that model's working folder.
+- Show the working folder in the file manager: a folder button left of Import opens it, the folder icon at the top of the Files panel now opens the working folder (before, it selected the model file), the model menu has "Show working folder" next to "Show in Explorer" (which still selects the `.soma` file), and every card under Recent has an icon next to the bin that opens that model's working folder.
 
 ## [1.1.0] - 2026-11-29
 

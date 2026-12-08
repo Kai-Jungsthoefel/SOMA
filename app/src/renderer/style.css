@@ -75,6 +75,8 @@ code { font-family:var(--mono); font-size:.95em; }
 .btn { display:flex; align-items:center; gap:7px; height:30px; padding:0 10px; border:1px solid var(--line2); border-radius:6px; white-space:nowrap; flex-shrink:0; }
 .btn:hover:not(:disabled), .btn[aria-expanded=true] { background:var(--s3); }
 .btn.sm { height:28px; padding:0 9px; font-size:12px; gap:6px; }
+/* Icon only (the working folder left of Import): square, as tall as the buttons beside it */
+.btn.ico { width:30px; padding:0; justify-content:center; }
 .btn.primary { background:var(--acc); border-color:var(--acc); color:#1b1206; font-weight:600; gap:10px; padding:0 12px; }
 .btn.primary:hover:not(:disabled) { background:#f5a84f; }
 .btn.primary .kbd { font-size:11px; font-weight:500; color:#5a3a12; }
@@ -1627,7 +1629,7 @@ body.compact .side-close { display:none; }
 body.compact .top { gap:6px; padding-right:8px; }
 body.compact .top > .logo { width:44px; }
 body.compact .docname b { max-width:none; }
-body.compact .top :is(#layout, #btn-import, .savestate, .btn.primary .kbd, #status-detail, #auto-label) { display:none; }
+body.compact .top :is(#layout, #btn-import, #btn-workdir, .savestate, .btn.primary .kbd, #status-detail, #auto-label) { display:none; }
 body.compact .top > .grow:first-of-type { display:none; }
 body.compact .pill .main { padding:0 10px; }
 body.compact .pill .auto { padding:0 10px 0 8px; }

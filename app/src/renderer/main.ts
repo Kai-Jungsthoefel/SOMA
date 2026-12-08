@@ -1664,6 +1664,7 @@ $('btn-saveas').addEventListener('click', () => void doSave(true));
 $('btn-reveal').addEventListener('click', () => void api.project.reveal(true));
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
 $('btn-reveal-work').addEventListener('click', () => void api.project.reveal(true));
+$('btn-workdir').addEventListener('click', () => { if (project) void api.project.reveal(true); });
 $('btn-start').addEventListener('click', () => showStart(true));
 $('btn-home').addEventListener('click', () => showStart(true));
 // Versionsnummer (E68): neben dem Namen auf der Startseite und im Hinweis des Logos

@@ -29,7 +29,7 @@ builds it and shows it in 3D. You check the result, point at things, and ask for
 1. **Model menu**: new model, new from CadQuery script, open, recent models, save as. Next to it: whether the model is saved.
 2. **Build status**: "Built" when the model is up to date, "Build failed" if the code has an error. Click for details. With "Auto on" the model is rebuilt whenever the code changes.
 3. **Columns**: show or hide the sidebar, the code and the agent (Ctrl 1, Ctrl 2, Ctrl 3).
-4. **Import**: add files such as STEP or FreeCAD models, images or sketches to `inputs/`, where the agent can use them. Dragging files or folders into the window does the same. A `.soma` file can become a component instead (see Components).
+4. **Import**: add files such as STEP or FreeCAD models, images or sketches to `inputs/`, where the agent can use them. Dragging files or folders into the window does the same. A `.soma` file can become a component instead (see Components). The folder icon left of it opens the working folder (`model.py`, `inputs/`, `exports/`) in the file manager.
 5. **Export**: write parts as STL, STEP and other formats.
 6. **Save**: saves the model as a .soma file and adds a version to the history (Ctrl S).
 7. **Sidebar**: parameters, files, analysis, animation, skills, help and settings.
