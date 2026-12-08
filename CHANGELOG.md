@@ -6,6 +6,10 @@ the version is bumped.
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).
+
 ## [1.1.0] - 2026-11-29
 
 SOMA 1.1. Agents outside SOMA, such as Claude Code, Codex or Cursor, can now use SOMA through its MCP server, also without a window until they show you the result. Also new: components (SOMA models inside a model), FreeCAD files without FreeCAD, inches, web search and purchased parts for SOMA AI, and sign-in with GitHub Copilot. Models made with 1.0 keep working.
