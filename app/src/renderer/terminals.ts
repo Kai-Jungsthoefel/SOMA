@@ -71,15 +71,18 @@ export class TerminalTabs {
     try { list = await window.soma.term.list(); } catch { return 0; }
     for (const t of list) {
       if (this.tabs.has(t.id)) continue;
-      this.open(t.id, t.title, t.agent).write(t.output);
+      this.open(t.id, t.title, t.agent, t.output);
     }
     const last = list[list.length - 1];
     if (last) this.activate(last.id);
     return list.length;
   }
 
-  /** Tab and xterm for a shell that runs (created or resumed). */
-  private open(id: number, title: string, agent: boolean): Terminal {
+  /**
+   * Tab and xterm for a shell that runs (created or resumed). `replay`: output it had before. xterm answers queries in it
+   * (cursor position, colours) as if they were new; those answers must not reach the shell as typed input.
+   */
+  private open(id: number, title: string, agent: boolean, replay?: string): Terminal {
     const term = new Terminal({
       fontFamily: '"IBM Plex Mono", "Cascadia Mono", Consolas, monospace', fontSize: 13, lineHeight: 1, cursorBlink: true, scrollback: 5000,
       fontWeight: '400', fontWeightBold: '700',
@@ -99,7 +102,9 @@ export class TerminalTabs {
       webgl.onContextLoss(() => webgl.dispose());
       term.loadAddon(webgl);
     } catch { /* DOM-Renderer */ }
-    term.onData((d) => window.soma.term.write(id, d));
+    let live = !replay;
+    term.onData((d) => { if (live) window.soma.term.write(id, d); });
+    if (replay) term.write(replay, () => { live = true; });
     // Strg+V selbst einfügen: xterm schickt sonst nur das Steuerzeichen ^V. PowerShell liest daraufhin die Zwischenablage
     // selbst, Agenten wie OpenCode erwarten aber ein echtes Einfügen (bracketed paste). Ohne Text in der Zwischenablage
     // (etwa ein Bild) geht ^V weiter, damit der Agent sie selbst lesen kann.

@@ -3,7 +3,7 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 // esbuild of app/ also for web/build.mjs: one version for everything
 export { build };
@@ -124,4 +124,6 @@ async function buildDesktop() {
   copyRendererAssets('dist/renderer');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await buildDesktop();
+// Run directly (not imported by web/build.mjs). Real paths on both sides: through a symlink or junction the two differ
+const runDirectly = (() => { try { return !!process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (runDirectly) await buildDesktop();

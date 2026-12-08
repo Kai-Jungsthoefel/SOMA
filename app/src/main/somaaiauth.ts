@@ -112,6 +112,9 @@ export function signIn(provider: unknown, onPage: (page: AiSignInPage) => void):
     const child = spawn(process.execPath, [helper, index, authFile(), p.id, id], {
       cwd: aiDir(), env: piProcessEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     });
+    // A write after cancelling or after pi ended (a pasted address, submitSignInCode) fails as an event: without a
+    // listener it would end the main process
+    child.stdin?.on('error', (e) => console.warn('[somaai] sign-in input:', e.message));
     const me = { child, cancelled: false };
     signing = me;
     console.log(`[somaai] sign-in with ${p.label} started`);
@@ -280,7 +283,8 @@ export function submitSignInCode(url: unknown): AiResult {
   if (!parsed || parsed.origin !== 'http://127.0.0.1:1455' || parsed.pathname !== '/auth/callback' || !(q?.get('error') || (q?.get('code') && q.get('state')))) {
     return { ok: false, error: 'Paste the whole address the page ended at. It starts with http://127.0.0.1:1455/auth/callback?' };
   }
-  try { signing.child.stdin?.write(`${JSON.stringify({ code: u })}\n`); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  if (signing.cancelled || !signing.child.stdin?.writable) return { ok: false, error: 'The sign-in has already ended.' };
+  try { signing.child.stdin.write(`${JSON.stringify({ code: u })}\n`); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   return { ok: true };
 }
 

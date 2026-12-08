@@ -13,7 +13,8 @@ export function electronPlatform(getWin: () => BrowserWindow | null): Platform {
     packagedResources: () => (app.isPackaged ? process.resourcesPath : null),
     // In development the app folder comes as the first argument
     launchCommand: () => ({ exe: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] }),
-    send: (channel, ...args) => { win()?.webContents.send(channel, ...args); },
+    // The page goes before the window while it closes: late output (terminals, pi, builds) is dropped, not an error
+    send: (channel, ...args) => { const wc = win()?.webContents; if (wc && !wc.isDestroyed()) wc.send(channel, ...args); },
     async showOpenDialog(o) {
       const w = win();
       const r = w ? await dialog.showOpenDialog(w, o) : await dialog.showOpenDialog(o);
