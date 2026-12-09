@@ -13,6 +13,7 @@ import { logsDir, pythonExe, userDataDir } from '../../app/src/main/paths';
 import { setPlatform } from '../../app/src/main/platform';
 import { ProjectController } from '../../app/src/main/projects';
 import { createProject, getLastProject } from '../../app/src/main/workspace';
+import type { OpenResult } from '../../app/src/shared/types';
 import { SOMA_VERSION } from '../../app/src/shared/version';
 import { Files, listDir } from './files';
 import { authorized, handleLogin, sameOrigin, serveStatic, type AuthMode } from './http';
@@ -194,6 +195,10 @@ function registerAll(c: ProjectController): void {
   registerCommands(c, (ch, fn) => handlers.set(ch, logFailures(ch, fn)), (ch, fn) => listeners.set(ch, fn));
   // No software rendering to switch to: the browser decides about WebGL
   handlers.set('gpu:webglFailed', () => false);
+  // What the desktop does with windows of its own (main.ts): the tab is never headless, and there is no second window
+  handlers.set('external:headless', () => false);
+  handlers.set('components:openOriginal', (): OpenResult => ({ cancelled: false,
+    error: 'The web version has no second window to open the original in. Open it in the desktop app.' }));
   // Tests: like closing the window of the desktop app, which quits it (the open model is left, E69)
   if (testMode) handlers.set('test:close', () => { void shutdown(); });
   // Tests: the size of the page, set by the test harness through the tab (web/test/harness-web.mjs)
@@ -247,7 +252,11 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 void (async () => {
-  await startCore(() => ctl);
+  // External agents (`soma mcp`, E113) need windows of the desktop app to open, show and save models: not on a server.
+  // Agents in the terminals of the page use `soma` as before (internal key)
+  await startCore(() => ctl, async (_route, _body, external) => (external
+    ? { status: 501, body: { ok: false, error: 'External agents do not work with the web version of SOMA: use an agent in a terminal of the page.' } }
+    : null));
   ctl = new ProjectController();
   registerAll(ctl);
   server.listen(port, host, () => {

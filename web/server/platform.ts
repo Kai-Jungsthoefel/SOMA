@@ -27,6 +27,8 @@ export function webPlatform(cfg: WebConfig, tabs: Tabs, files: Files, renders: R
     documents: () => root,
     appRoot: () => cfg.appDir,
     packagedResources: () => null,
+    // No program to start for `soma mcp` (bridge.ts): the server is started by whoever runs it, not by an agent
+    launchCommand: () => null,
     send: (channel, ...args) => tabs.emit(channel, files.forPage(args)),
     async showOpenDialog(o: OpenDialogOptions) {
       const a = checkOpenAnswer(await tabs.request('web:openDialog', [{ ...o, defaultPath: dialogDir(root, o.defaultPath), root }], true),

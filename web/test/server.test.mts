@@ -274,9 +274,9 @@ test('ChatGPT sign-in: the address the page ended at reaches pi (the callback ca
   await a.next((m) => m.t === 'welcome');
   const none = await a.invoke('ai:signInCode', 'http://127.0.0.1:1455/auth/callback?code=x&state=y') as { ok: boolean; error?: string };
   assert.equal(none.ok, false, 'no sign-in running');
-  const signing = a.invoke('ai:signIn') as Promise<{ ok: boolean; error?: string; cancelled?: boolean }>;
-  const url = await a.next((m) => m.t === 'event' && m.ch === 'ai:signInUrl', 30_000) as Extract<ServerMessage, { t: 'event' }>;
-  assert.match(String(url.args[0]), /^https:\/\/auth\.openai\.com\//);
+  const signing = a.invoke('ai:signIn', 'openai') as Promise<{ ok: boolean; error?: string; cancelled?: boolean }>;
+  const url = await a.next((m) => m.t === 'event' && m.ch === 'ai:signInPage', 30_000) as Extract<ServerMessage, { t: 'event' }>;
+  assert.match(String((url.args[0] as { url?: unknown }).url), /^https:\/\/auth\.openai\.com\//);
   const bad = await a.invoke('ai:signInCode', 'https://example.com/') as { ok: boolean; error?: string };
   assert.equal(bad.ok, false, 'only the callback address');
   // A real code cannot exist in a test: pi takes the address and refuses its state, which proves it got there
