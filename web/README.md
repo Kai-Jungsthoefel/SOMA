@@ -36,7 +36,19 @@ npm run test:unit
 npm test                   # builds, then unit, server and browser tests (Chromium from Playwright's cache)
 ```
 
-`app/` needs `npm install` too, the server uses its packages (`node-pty`, `dugite`, the renderer's libraries).
+`app/` needs `npm install` too, the server uses its packages (`node-pty`, `dugite`, the renderer's libraries). The
+browser tests need Playwright's Chromium once (`npx playwright-core install chromium-headless-shell`) and build models:
+`SOMA_PYTHON` names the Python with `soma` and CadQuery. CI runs `npm test` on Linux (`.github/workflows/checks.yml`).
+
+## Not in the web version
+
+What needs windows of the desktop app or the user's own computer:
+
+- **External agents** (`soma mcp`, `soma app`): they open, show and save models in SOMA windows. The server refuses
+  them with a message. Agents in the terminals of the page work as on the desktop, `soma render` included.
+- **A second window**: "Open the original" of a linked component says so instead.
+- **Opening a `.soma` file by double-click**, and software rendering after a failed WebGL start (the browser decides
+  about WebGL).
 
 ## Files
 
