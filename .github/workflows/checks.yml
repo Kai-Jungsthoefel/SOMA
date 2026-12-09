@@ -1,5 +1,5 @@
-# Checks for pull requests and pushes to main: typecheck, unit tests and build. The suites that start the real app still
-# run locally (CONTRIBUTING.md), they need the Python environment.
+# Checks for pull requests and pushes to main: typecheck, unit tests and build, and the tests of the web version. The
+# suites that start the real app still run locally (CONTRIBUTING.md), they need the Python environment.
 #
 # pull_request instead of pull_request_target: code from forks runs without secrets and with read access only.
 name: Checks
@@ -37,3 +37,46 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # The web version (web/) runs the main process of app/ on a server: its unit, server and browser tests on Linux, so a
+  # change in app/ that breaks the web shows up here (issue #14)
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            web/package-lock.json
+
+      - name: npm ci
+        run: |
+          npm ci --prefix ../app
+          npm ci
+
+      # The browser tests build models: the Python environment of development (python/scripts/setup_env.ps1)
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Python environment
+        working-directory: .
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" -r python/requirements-base.txt
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e python
+          echo "SOMA_PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+
+      - name: Browser for the tests
+        run: npx playwright-core install --with-deps chromium-headless-shell
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit, server and browser tests
+        run: npm test
