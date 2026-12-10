@@ -2155,8 +2155,8 @@ async function showStart(on: boolean): Promise<void> {
     const item = el('div', { className: 'recent-item' }, card);
     item.dataset.name = p.name.toLowerCase();
     // The working folder in the file manager (model.py, print-settings.json, exports/), also for the open model
-    const openDir = el('button', { className: 'recent-open', title: `Show the working folder of “${p.name}” in Explorer`, ariaLabel: `Show ${p.name} in Explorer` }, icon('openext', 14));
-    openDir.addEventListener('click', () => void api.project.revealEntry(p.id).then((r) => { if (!r.ok) toast(r.error ?? 'Explorer could not be opened.', 'error'); }));
+    const openDir = el('button', { className: 'recent-open', title: `Open the working folder of “${p.name}”`, ariaLabel: `Open the working folder of ${p.name}` }, icon('openext', 14));
+    openDir.addEventListener('click', () => void api.project.revealEntry(p.id).then((r) => { if (!r.ok) toast(r.error ?? 'The folder could not be opened.', 'error'); }));
     if (cur) { item.append(openDir); return item; }
     // Entfernen (E69): Arbeitsordner in den Papierkorb, die Rückfrage im Hauptprozess sagt, was dabei verloren geht
     const rm = el('button', { className: 'recent-rm', title: p.folder ? `Remove “${p.name}” from the list. The folder stays.` : `Remove “${p.name}” from this computer`, ariaLabel: `Remove ${p.name}` }, icon('trash', 14));
