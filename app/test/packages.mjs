@@ -108,16 +108,65 @@ try {
   if (process.platform !== 'win32') {
     const gone = '/nonexistent/.mount_SOMA-old/python3';
     const bin = path.join(envDir, 'bin');
+    const infoFile = path.join(envDir, 'soma-env.json');
+    const cfgFile = path.join(envDir, 'pyvenv.cfg');
     const absLinks = fs.readdirSync(bin).filter((f) => /^python/.test(f) && fs.lstatSync(path.join(bin, f)).isSymbolicLink()
       && path.isAbsolute(fs.readlinkSync(path.join(bin, f))));
-    for (const f of absLinks) { fs.rmSync(path.join(bin, f)); fs.symlinkSync(gone, path.join(bin, f)); }
-    const infoFile = path.join(envDir, 'soma-env.json');
-    fs.writeFileSync(infoFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(infoFile, 'utf8')), base_python: gone }));
-    check('Test setup: .soma/env points to a Python that is gone', absLinks.length > 0 && !fs.existsSync(envPy), absLinks.join(', '));
-    const outE = await new Promise((resolve) => execFile(basePy, ['-m', 'soma', 'env', '--project', dir], { cwd: dir, env: bare, timeout: 120000 }, (e, out, err) => resolve(`${out}${err}`)));
-    check('`soma env` from the moved base links .soma/env to it again', fs.existsSync(envPy) && samePath(envPy, basePy), outE.trim().slice(-200));
-    const outB2 = await runPy('build');
-    check('… and `python -m soma build` from .soma/env works again', /Build ok/.test(outB2), outB2.trim().slice(-200));
+    // All python* links, the relative ones too (python -> python3): a refresh that goes wrong can take them all
+    const saved = { info: fs.readFileSync(infoFile, 'utf8'), links: fs.readdirSync(bin).filter((f) => /^python/.test(f) && fs.lstatSync(path.join(bin, f)).isSymbolicLink())
+      .map((f) => [f, fs.readlinkSync(path.join(bin, f))]) };
+    const setLinks = (target) => { for (const f of absLinks) { fs.rmSync(path.join(bin, f), { force: true }); fs.symlinkSync(target, path.join(bin, f)); } };
+    const setBase = (base) => fs.writeFileSync(infoFile, JSON.stringify({ ...JSON.parse(saved.info), base_python: base }));
+    const somaEnv = (project) => new Promise((resolve) => execFile(basePy, ['-m', 'soma', 'env', '--project', project],
+      { cwd: project, env: bare, timeout: 120000 }, (e, out, err) => resolve(`${out}${err}`.trim())));
+    try {
+      setLinks(gone);
+      setBase(gone);
+      check('Test setup: .soma/env points to a Python that is gone', absLinks.length > 0 && !fs.existsSync(envPy), absLinks.join(', '));
+      const outE = await somaEnv(dir);
+      check('`soma env` from the moved base links .soma/env to it again', fs.existsSync(envPy) && samePath(envPy, basePy), outE.slice(-200));
+      check('… and leaves nothing of the old links behind', !fs.readdirSync(bin).some((f) => f.endsWith('.soma-old')), fs.readdirSync(bin).join(', '));
+      const outB2 = await runPy('build');
+      check('… and `python -m soma build` from .soma/env works again', /Build ok/.test(outB2), outB2.slice(-200));
+
+      // Up to 1.1 a moved base got a new soma-env.json but kept the old links: soma-env.json is current, the links are not
+      setLinks(gone);
+      const outE2 = await somaEnv(dir);
+      check('`soma env` also repairs links an older SOMA left pointing to a gone Python', fs.existsSync(envPy) && samePath(envPy, basePy), outE2.slice(-200));
+
+      // The app, `soma mcp` and a terminal can refresh the same environment at once
+      setLinks(gone);
+      setBase(gone);
+      const both = await Promise.all([somaEnv(dir), somaEnv(dir), somaEnv(dir)]);
+      check('Three `soma env` at once on a moved base all succeed', both.every((o) => /^Project environment:/.test(o)) && fs.existsSync(envPy), both.join(' | ').slice(0, 300));
+
+      // A refresh that fails keeps the old links, which still work while the old base exists
+      if (process.getuid?.() !== 0) {
+        setBase(gone);
+        fs.chmodSync(cfgFile, 0o444);
+        const outF = await somaEnv(dir).finally(() => fs.chmodSync(cfgFile, 0o644));
+        check('A refresh that fails reports it and keeps the working links', /could not be created/.test(outF) && fs.existsSync(envPy)
+          && samePath(envPy, basePy) && !fs.readdirSync(bin).some((f) => f.endsWith('.soma-old')), outF.slice(-200));
+      }
+    } finally {
+      // Whatever failed above: the environment as it was, so the later sections test what they are about
+      fs.chmodSync(cfgFile, 0o644);
+      fs.writeFileSync(infoFile, saved.info);
+      for (const f of fs.readdirSync(bin)) if (/^python/.test(f) && fs.lstatSync(path.join(bin, f)).isSymbolicLink()) fs.rmSync(path.join(bin, f));
+      for (const [f, target] of saved.links) fs.symlinkSync(target, path.join(bin, f));
+    }
+
+    // .soma/env linked to a folder outside the model: SOMA reports it and leaves the links there alone
+    const linked = path.join(workDir, 'linked-model');
+    const shared = path.join(workDir, 'shared-venv');
+    fs.mkdirSync(path.join(linked, '.soma'), { recursive: true });
+    fs.mkdirSync(path.join(shared, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(shared, 'pyvenv.cfg'), 'home = /nonexistent\n');
+    fs.symlinkSync(basePy, path.join(shared, 'bin', 'python3'));
+    fs.symlinkSync(shared, path.join(linked, '.soma', 'env'));
+    const outL = await somaEnv(linked);
+    check('`soma env` does not touch a .soma/env that links to another folder', /was not changed: .* is a link/.test(outL)
+      && fs.lstatSync(path.join(shared, 'bin', 'python3')).isSymbolicLink() && fs.readdirSync(path.join(shared, 'bin')).length === 1, outL.slice(-200));
   }
 
   // ---- 2) pip im Terminal ----
