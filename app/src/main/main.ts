@@ -438,11 +438,16 @@ app.whenReady().then(async () => {
     const work = route !== 'status';
     if (work) { busyRequests++; touchHeadless(); }
     try {
-      return await handleExternal(route, body, {
+      const r = await handleExternal(route, body, {
         win: externalWindow, ctl: () => controller, version: SOMA_VERSION,
         headless: () => headless, reveal: revealWindow, openError: () => openError,
         newWindow: (o) => ('create' in o ? openInNewWindow(o.create, true, o.headless) : openInNewWindow(o.target, false, o.headless)),
       });
+      if (r) return r;
+      // A render (soma render, a video) is work too, often the longest: left to the core, it would run after this count
+      // ended, and a headless window could close in the middle of it
+      if (route === 'render' && controller) return await controller.renderForAgent(body);
+      return null;
     } finally {
       if (work) { busyRequests--; touchHeadless(); }
     }

@@ -2072,14 +2072,14 @@ function revealChat(s: ChatState): void {
   if (s === 'wait' && !chatOn) void showChat(true);
 }
 
-/**
- * The tabs of Settings > General for a model that opens, in their order, then the chosen one to the front. A command is
- * typed into a terminal in the model folder like an agent from the + menu: when it ends, the shell stays.
- */
 /** The tabs of a headless window, opened when it is shown (api.external.onShown). */
 let tabsWaiting = false;
 api.external.onShown(() => { if (tabsWaiting && project) { tabsWaiting = false; void openTabs(appSettings.settings.open); } });
 
+/**
+ * The tabs of Settings > General for a model that opens, in their order, then the chosen one to the front. A command is
+ * typed into a terminal in the model folder like an agent from the + menu: when it ends, the shell stays.
+ */
 async function openTabs(o: OpenPrefs): Promise<void> {
   const tabs = o.tabs.length ? o.tabs : DEFAULT_SETTINGS.open.tabs;
   const hasAi = tabs.some((t) => t.kind === 'ai');

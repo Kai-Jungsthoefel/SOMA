@@ -268,7 +268,6 @@ export function setDefaultEffort(level: unknown): { ok: boolean; error?: string 
   return { ok: true };
 }
 
-/** Closing stdin cancels pi's login. The callback server on 127.0.0.1 goes with the process. */
 /**
  * The address the sign-in page of ChatGPT ended at, pasted by the user. Needed where the browser cannot reach pi's
  * callback on this computer (the web version: pi runs on a server). pi takes it instead of the callback.
@@ -288,6 +287,7 @@ export function submitSignInCode(url: unknown): AiResult {
   return { ok: true };
 }
 
+/** Closing stdin cancels pi's login. The callback server on 127.0.0.1 goes with the process. */
 export function cancelSignIn(): void {
   if (!signing) return;
   signing.cancelled = true;
