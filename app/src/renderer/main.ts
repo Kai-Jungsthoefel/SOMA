@@ -1287,7 +1287,7 @@ function scheduleThumb(): void {
 }
 
 const versions = new VersionsBar({
-  dots: $('vdots'), info: $('vinfo'), problem: $('vproblem'), restore: $<HTMLButtonElement>('btn-restore'), clone: $<HTMLButtonElement>('btn-clone-version'), live: $<HTMLButtonElement>('btn-live'),
+  dots: $('vdots'), info: $('vinfo'), problem: $('vproblem'), restore: $<HTMLButtonElement>('btn-restore'), copy: $<HTMLButtonElement>('btn-copy-version'), live: $<HTMLButtonElement>('btn-live'),
   banner: $('preview-banner'), bannerTitle: $('bn-title'), bannerSub: $('bn-sub'), viewer: $('viewer'),
 }, {
   async show(res: PreviewResult | null, restored = false) {
@@ -1303,7 +1303,7 @@ const versions = new VersionsBar({
   toast,
   beforeRestore: () => leaveEditor('Restore version'), // Wiederherstellen ersetzt Dateien
   busy: (title, cancel) => busy.show(title, cancel),
-  clone: (hash) => doClone(hash),
+  makeCopy: (hash) => doCopy(hash),
 });
 
 /**
@@ -1389,7 +1389,7 @@ async function onProject(p: ProjectInfo): Promise<void> {
   if (codeOpen) void code.open(p.entry); // die Code-Spalte bleibt offen, dann nicht leer
   // Ordner-Modus: Der Ordner ist das Modell (kein Speichern als .soma), den Verlauf gibt es nur zum Ansehen
   versions.setReadOnly(p.folder);
-  $('btn-save').hidden = $('btn-saveas').hidden = $('btn-clone').hidden = p.folder;
+  $('btn-save').hidden = $('btn-move').hidden = $('btn-copy').hidden = p.folder;
   resetViewLists();
   applyDisplayDefaults();
   selection = null;
@@ -1487,7 +1487,7 @@ let saving = false;
  * Speichern kann dauern (ein laufender oder veralteter Build wird abgewartet, dann Snapshot und .soma-Datei): Der Knopf zeigt das
  * sofort, weitere Klicks und Strg+S zählen solange nicht.
  */
-async function doSave(saveAs = false): Promise<void> {
+async function doSave(move = false): Promise<void> {
   if (saving) return;
   // Ordner-Modus: Strg+S schreibt nur die Eingaben im Editor in den Ordner, eine .soma-Datei gibt es nicht
   if (project?.folder) {
@@ -1508,13 +1508,17 @@ async function doSave(saveAs = false): Promise<void> {
     // Erst die Eingaben im Editor, sonst fehlten sie in Snapshot und Datei. Das Speichern baut danach, falls nötig.
     const c = await code.saveAll();
     if (!c.ok) { toast('Not everything in the editor could be saved (see the note in the code). So the model is not saved.', 'error'); return; }
-    const r = await api.project.save(saveAs);
+    const r = await api.project.save(move);
     if (r.cancelled) return;
+    // The file was saved elsewhere and the user made a copy instead of replacing it: the window has the copy now
+    if (r.copied) { await showCopy(r.error); return; }
     if (r.error) { toast(r.error, 'error'); return; }
     const kb = Math.round((r.bytes ?? 0) / 1024);
     const lines = [`Saved: ${r.zipPath}`, `${r.files} file${r.files === 1 ? '' : 's'}, ${kb} KB${r.snapshot ? ' · snapshot added to the history' : ''}`];
+    if (r.previous?.backup) lines.push(`The previous file is in the backups now: ${r.previous.backup}`);
     if (r.warnings?.length) lines.push(`Note: ${r.warnings.join(' ')}`);
-    toast(lines.join('\n'), r.warnings?.length ? 'error' : 'ok');
+    if (r.previous?.kept) lines.push(`Note: ${r.previous.kept}`);
+    toast(lines.join('\n'), r.warnings?.length ? 'error' : r.previous?.kept ? 'info' : 'ok');
     project = await api.project.current(); // der Modellname folgt dem Dateinamen
     $('doc-name').textContent = project.name;
     tree.setTitle(fileView.title ?? project.name);
@@ -1634,7 +1638,8 @@ window.addEventListener('keydown', (e) => {
   // Ohne offenes Modell (Startseite beim Start, E69) gibt es nur Neu und Öffnen
   if (!project && k !== 'n' && k !== 'o') return;
   // Im Editor speichert Strg+S den Code und baut, sonst das ganze Modell als .soma-Datei
-  if (k === 's') { e.preventDefault(); if (!e.shiftKey && (e.target as HTMLElement | null)?.closest?.('#code-view')) void saveCode(); else void doSave(e.shiftKey); }
+  // Ctrl Shift S is "Save as" elsewhere, a new file while the original stays: here that is "Make a copy …"
+  if (k === 's') { e.preventDefault(); if (e.shiftKey) void doCopy(versions.previewed?.hash); else if ((e.target as HTMLElement | null)?.closest?.('#code-view')) void saveCode(); else void doSave(); }
   else if (k === 'o' && !e.shiftKey) { e.preventDefault(); void doOpen().then((ok) => { if (ok) showStart(false); }); }
   else if (k === 'n' && !e.shiftKey) { e.preventDefault(); void doNew().then(() => showStart(false)); }
   else if (k === 'b' && !e.shiftKey) { e.preventDefault(); void doBuild(); }
@@ -1655,8 +1660,8 @@ async function renderRecent(): Promise<void> {
 }
 
 $('btn-doc').addEventListener('click', () => {
-  // The menu says what Clone copies: the version in the preview or the model as it is now
-  $('btn-clone-label').textContent = versions.previewed ? 'Clone this version …' : 'Clone …';
+  // The menu says what the copy is of: the version in the preview or the model as it is now
+  $('btn-copy-label').textContent = versions.previewed ? 'Make a copy of this version …' : 'Make a copy …';
   void renderRecent().then(() => menus.toggle($('menu-doc'), $('btn-doc')));
 });
 $('btn-new').addEventListener('click', () => void doNew());
@@ -1665,28 +1670,38 @@ $('btn-open').addEventListener('click', () => void doOpen());
 $('btn-open-folder').addEventListener('click', () => { menus.close(); void doOpenFolder().then((ok) => { if (ok) showStart(false); }); });
 $('btn-save').addEventListener('click', () => void doSave(false));
 $('btn-save-menu').addEventListener('click', () => void doSave(false));
-$('btn-saveas').addEventListener('click', () => void doSave(true));
+$('btn-move').addEventListener('click', () => void doSave(true));
 $('btn-reveal').addEventListener('click', () => void api.project.reveal());
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
-// Clone (model menu): the version shown in the timeline, otherwise the model as it is now
-$('btn-clone').addEventListener('click', () => { menus.close(); void doClone(versions.previewed?.hash); });
+// Make a copy (model menu): the version shown in the timeline, otherwise the model as it is now
+$('btn-copy').addEventListener('click', () => { menus.close(); void doCopy(versions.previewed?.hash); });
 
-/** A new model from this one (without `hash` as it is now, saved first; with `hash` that version), with its own history. */
-async function doClone(hash?: string): Promise<void> {
-  if (!project || loading.active || saving) return;
-  if (!hash) {
-    // Like Save: the inputs in the editor first, so the original and its copy have them
-    const c = await code.saveAll();
-    if (!c.ok) { toast('Not everything in the editor could be saved (see the note in the code). So the model is not cloned.', 'error'); return; }
-  } else if (!(await leaveEditor('Clone version'))) return; // the copy opens in this window
-  const r = await api.project.clone(hash).catch((e: unknown) => ({ cancelled: false, opened: false, error: e instanceof Error ? e.message : String(e) }));
-  if (r.error) toast(r.error, 'error');
-  if (!r.opened) return;
+let copying = false;
+/** "Make a copy …": a new model from this one (without `hash` as it is now, with `hash` that version), with its own history. */
+async function doCopy(hash?: string): Promise<void> {
+  if (!project || loading.active || saving || copying) return;
+  if (project.folder) { toast('This model is a folder of yours: copy the folder in the file manager and open the copy with “Open folder”.', 'info'); return; }
+  copying = true;
+  try {
+    if (!hash) {
+      // The inputs in the editor go into the copy (into the working folder, the model's file stays as it is)
+      const c = await code.saveAll();
+      if (!c.ok) { toast('Not everything in the editor could be saved (see the note in the code). So no copy was made.', 'error'); return; }
+    } else if (!(await leaveEditor('Make a copy'))) return; // the copy opens in this window
+    const r = await api.project.makeCopy(hash).catch((e: unknown) => ({ cancelled: false, opened: false, error: e instanceof Error ? e.message : String(e) }));
+    if (!r.opened) { if (r.error) toast(r.error, 'error'); return; }
+    await showCopy(r.error);
+  } finally { copying = false; }
+}
+
+/** The window has a copy now (Make a copy, or instead of saving over a file saved elsewhere). */
+async function showCopy(error?: string): Promise<void> {
   project = await api.project.current(); // named after the copy's file
   $('doc-name').textContent = project.name;
   tree.setTitle(fileView.title ?? project.name);
   void refreshSaveState();
-  if (!r.error) toast(`This is the copy, a new model: ${project.name}. The original stays under Recent${hash ? '' : ', saved'}.`, 'info');
+  if (error) toast(error, 'error');
+  else toast(`This is the copy, a new model: ${project.name}. The original stays as it was, under Recent.`, 'info');
 }
 $('btn-start').addEventListener('click', () => showStart(true));
 $('btn-home').addEventListener('click', () => showStart(true));

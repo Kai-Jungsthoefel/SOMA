@@ -155,6 +155,11 @@ try {
   check('… status: the file, no unsaved changes, the name follows the file', text(r).includes(target) && /unsaved changes: no/.test(text(r)) && /From agent/.test(text(r)), text(r).slice(0, 400));
   r = await mcp.tool('open_model', { path: target });
   check('open_model: an open model is not opened twice', !r.isError && /already open/.test(text(r)), text(r));
+  // A path later renames or moves the file: the same model, its previous file goes into SOMA's backups
+  const moved = path.join(out, 'Moved by agent.soma');
+  r = await mcp.tool('save', { folder: dir, path: moved });
+  check('save with another path: the model moves there, its previous file goes into the backups',
+    !r.isError && fs.existsSync(moved) && !fs.existsSync(target) && /backups now/.test(text(r)), text(r));
   r = await mcp.tool('show', { folder: dir });
   check('show: the window comes to the front', !r.isError, text(r));
 

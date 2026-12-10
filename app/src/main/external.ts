@@ -127,7 +127,8 @@ export async function handleExternal(route: string, body: unknown, d: ExternalDe
       if (target !== undefined && typeof target !== 'string') return fail(400, 'target must be a path.');
       if (target && !/\.soma$/i.test(target)) return fail(400, 'A SOMA model is saved as a .soma file.');
       const r = await ctl.save(false, target || undefined);
-      return { status: r.error ? 500 : 200, body: { ok: !r.error && !r.cancelled, ...r } };
+      // copied: the file was saved elsewhere and the user made a copy instead, this model was not saved
+      return { status: r.error ? 500 : 200, body: { ok: !r.error && !r.cancelled && !r.copied, ...r } };
     }
   }
   return null;

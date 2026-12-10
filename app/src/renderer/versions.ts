@@ -7,8 +7,8 @@ interface Ui {
   info: HTMLElement;
   problem: HTMLElement;
   restore: HTMLButtonElement;
-  /** "Clone": a new model from the version in the preview (main.ts does it, see Hooks.clone). */
-  clone: HTMLButtonElement;
+  /** "Make a copy": a new model from the version in the preview (main.ts does it, see Hooks.makeCopy). */
+  copy: HTMLButtonElement;
   live: HTMLButtonElement;
   banner: HTMLElement;
   bannerTitle: HTMLElement;
@@ -28,8 +28,8 @@ interface Hooks {
   beforeRestore(): Promise<boolean>;
   /** Loading indicator over the viewer with "Cancel" (busy.ts). */
   busy(title: string, cancel: () => void): BusyHandle;
-  /** A new model from this version (the top bar's Clone does the same while a version is shown). */
-  clone(hash: string): Promise<void>;
+  /** A new model from this version ("Make a copy …" in the model menu does the same while a version is shown). */
+  makeCopy(hash: string): Promise<void>;
 }
 
 const who = (c: CommitInfo) => (c.byApp ? 'SOMA' : c.author);
@@ -54,7 +54,7 @@ export class VersionsBar {
   constructor(private ui: Ui, private hooks: Hooks) {
     ui.live.addEventListener('click', () => void this.select(this.log.commits.length));
     ui.restore.addEventListener('click', () => void this.restore());
-    ui.clone.addEventListener('click', () => { if (this.previewHash) void this.hooks.clone(this.previewHash); });
+    ui.copy.addEventListener('click', () => { if (this.previewHash) void this.hooks.makeCopy(this.previewHash); });
   }
 
   get previewing(): boolean { return this.previewHash !== null; }
@@ -201,7 +201,7 @@ export class VersionsBar {
       ui.bannerSub.title = ui.bannerSub.textContent;
     }
     ui.restore.hidden = !previewCommit || this.readOnly;
-    ui.clone.hidden = ui.restore.hidden; // folder mode: the folder is copied in the file manager
+    ui.copy.hidden = ui.restore.hidden; // folder mode: the folder is copied in the file manager
     ui.live.hidden = !previewCommit;
     ui.problem.hidden = problems.length === 0;
     ui.problem.textContent = problems.join(' ');

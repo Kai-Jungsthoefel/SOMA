@@ -264,9 +264,9 @@ function registerIpc(ctl: ProjectController): void {
     return r;
   });
   ipcMain.handle('project:saveState', () => ctl.saveState());
-  ipcMain.handle('project:save', (_e, saveAs?: boolean) => ctl.save(!!saveAs));
+  ipcMain.handle('project:save', (_e, move?: boolean) => ctl.save(!!move));
   ipcMain.handle('project:openZip', () => ctl.openZip());
-  ipcMain.handle('project:clone', (_e, hash?: unknown) => ctl.clone(typeof hash === 'string' ? hash : undefined));
+  ipcMain.handle('project:makeCopy', (_e, hash?: unknown) => ctl.makeCopy(typeof hash === 'string' ? hash : undefined));
   ipcMain.handle('project:openFolder', () => ctl.openFolder());
   ipcMain.handle('project:exportZip', () => ctl.exportZip());
   ipcMain.handle('project:createFromCadQuery', () => ctl.createFromCadQuery());

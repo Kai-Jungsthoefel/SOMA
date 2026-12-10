@@ -15,7 +15,7 @@
 <div id="app">
   <header id="topbar" class="top">
     <button id="btn-home" class="logo" title="Start page" aria-label="Start page"><i data-icon="logo" data-size="22" data-stroke="1.6"></i></button>
-    <button id="btn-doc" class="docname" title="New, Open, Recent, Save as" aria-haspopup="menu" aria-expanded="false"><b id="doc-name">SOMA</b><i data-icon="down" data-size="14" data-stroke="2"></i></button>
+    <button id="btn-doc" class="docname" title="New, Open, Recent, Make a copy" aria-haspopup="menu" aria-expanded="false"><b id="doc-name">SOMA</b><i data-icon="down" data-size="14" data-stroke="2"></i></button>
     <span id="save-badge" class="savestate"></span>
     <button id="problems" class="warnbadge" hidden aria-haspopup="dialog" aria-expanded="false"></button>
     <span class="grow"></span>
@@ -327,7 +327,7 @@
           </div>
           <span class="grow"></span>
           <button id="btn-live" class="btn">Back to now</button>
-          <button id="btn-clone-version" class="btn" title="Start a new model from this version, with a history of its own">Clone</button>
+          <button id="btn-copy-version" class="btn" title="A new model from this version, with a history of its own. This model stays as it is.">Make a copy</button>
           <button id="btn-restore" class="btn vio" title="Restore this version as a new version">Restore</button>
         </div>
 
@@ -440,11 +440,11 @@
     <button id="btn-new-cq" class="mi" role="menuitem" title="A model from an existing CadQuery script (.py). The script stays as it is, the original is kept in inputs/."><i data-icon="f-py" data-size="15"></i><span>New from CadQuery script …</span></button>
     <button id="btn-open" class="mi" role="menuitem"><i data-icon="folder" data-size="15"></i><span>Open …</span><span class="k">Ctrl O</span></button>
     <button id="btn-open-folder" class="mi" role="menuitem" title="Use SOMA in a folder of yours, for example a repository. SOMA says what it creates and changes there before it starts."><i data-icon="folder" data-size="15"></i><span>Open folder …</span></button>
-    <button id="btn-clone" class="mi" role="menuitem" title="A new model from this one, with a history of its own (from the version shown in the timeline, if you picked one)"><i data-icon="copy" data-size="15"></i><span id="btn-clone-label">Clone …</span></button>
     <div id="recent-wrap"><div class="msep"></div><div class="mh">RECENT</div><div id="recent-list"></div></div>
     <div class="msep"></div>
     <button id="btn-save-menu" class="mi" role="menuitem"><span class="noico"></span><span>Save</span><span class="k">Ctrl S</span></button>
-    <button id="btn-saveas" class="mi" role="menuitem"><span class="noico"></span><span>Save as …</span><span class="k">Ctrl Shift S</span></button>
+    <button id="btn-copy" class="mi" role="menuitem" title="A new model from this one, with a history of its own (from the version shown in the timeline, if you picked one). This model stays as it is."><span class="noico"></span><span id="btn-copy-label">Make a copy …</span><span class="k">Ctrl Shift S</span></button>
+    <button id="btn-move" class="mi" role="menuitem" title="Give the model's file another name or place. It stays the same model, with its history. The previous file goes into the backups."><span class="noico"></span><span>Rename or move …</span></button>
     <div class="msep"></div>
     <button id="btn-reveal-menu" class="mi" role="menuitem"><i data-icon="openext" data-size="15"></i><span>Show in Explorer</span></button>
     <button id="btn-start" class="mi" role="menuitem"><i data-icon="home" data-size="15"></i><span>Start page</span></button>

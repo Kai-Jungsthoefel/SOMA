@@ -37,7 +37,7 @@ export function shortcutGroups(nav: NavPreset): ShortcutGroup[] {
       title: 'Model and window',
       items: [
         { keys: ['Ctrl', 'S'], what: 'Save the model (in the code: save the file and build)' },
-        { keys: ['Ctrl', 'Shift', 'S'], what: 'Save as' },
+        { keys: ['Ctrl', 'Shift', 'S'], what: 'Make a copy of the model (a new model, this one stays as it is)' },
         { keys: ['Ctrl', 'O'], what: 'Open a model' },
         { keys: ['Ctrl', 'N'], what: 'New model' },
         { keys: ['Ctrl', 'B'], what: 'Build now' },
