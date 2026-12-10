@@ -1,7 +1,22 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, session, shell, systemPreferences, utilityProcess } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { RenderJob, RenderOutput } from '../shared/types';
 import type { Platform, RenderWindow, RenderWindowEvents, WorkerProcess } from './platform';
+
+/**
+ * The program that starts SOMA. An AppImage runs from a /tmp/.mount_* folder that gets a new name on every start and is
+ * removed when SOMA ends, so `process.execPath` there is gone once the app has closed: its runtime names the file
+ * itself in APPIMAGE and the mounted folder in APPDIR. Both are inherited by every child process, so SOMA started from
+ * another AppImage (an editor's terminal) sees that one's: APPIMAGE counts only when SOMA itself runs from APPDIR.
+ */
+function launchExe(): string {
+  const { APPIMAGE: appImage, APPDIR: appDir } = process.env;
+  if (process.platform !== 'linux' || !app.isPackaged || !appImage || !appDir) return process.execPath;
+  const rel = path.relative(appDir, process.execPath);
+  const insideAppDir = !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+  return insideAppDir && path.isAbsolute(appImage) && fs.existsSync(appImage) ? appImage : process.execPath;
+}
 
 /** The desktop host (platform.ts): Electron with one window. `getWin` is that window, null before it opens and after it closes. */
 export function electronPlatform(getWin: () => BrowserWindow | null): Platform {
@@ -12,7 +27,7 @@ export function electronPlatform(getWin: () => BrowserWindow | null): Platform {
     appRoot: () => app.getAppPath(),
     packagedResources: () => (app.isPackaged ? process.resourcesPath : null),
     // In development the app folder comes as the first argument
-    launchCommand: () => ({ exe: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] }),
+    launchCommand: () => ({ exe: launchExe(), args: app.isPackaged ? [] : [app.getAppPath()] }),
     // The page goes before the window while it closes: late output (terminals, pi, builds) is dropped, not an error
     send: (channel, ...args) => { const wc = win()?.webContents; if (wc && !wc.isDestroyed()) wc.send(channel, ...args); },
     async showOpenDialog(o) {
