@@ -8,7 +8,7 @@ the version is bumped.
 
 ### Added
 
-- Open the working folder: a folder button left of Import opens it in the file manager, the folder icon at the top of the Files panel now opens the working folder (before, it selected the model file), the model menu has "Show working folder" next to the entry that still shows the `.soma` file, and every card under Recent has an icon next to the bin that opens that model's working folder.
+- Open the workspace directory: a folder button left of Import opens it in the file manager, the folder icon at the top of the Files panel now opens the workspace directory (before, it selected the model file), the model menu has "Show workspace directory" next to the entry that still shows the `.soma` file, and every card under Recent has an icon next to the bin that opens that model's workspace directory.
 - Make a copy of a model: "Make a copy …" in the model menu (Ctrl Shift S) asks for the name of the copy (`<name> copy.soma` next to the original suggested) and opens it as a new model, with everything the model has now, changes not saved yet included, and a history of its own. The original stays as it is, its file and its history too. Any version in the timeline can be copied too: "Make a copy" next to Restore, or "Make a copy of this version …" in the model menu while the version is shown.
 
 ### Changed

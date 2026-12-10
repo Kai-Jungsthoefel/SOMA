@@ -75,7 +75,7 @@ code { font-family:var(--mono); font-size:.95em; }
 .btn { display:flex; align-items:center; gap:7px; height:30px; padding:0 10px; border:1px solid var(--line2); border-radius:6px; white-space:nowrap; flex-shrink:0; }
 .btn:hover:not(:disabled), .btn[aria-expanded=true] { background:var(--s3); }
 .btn.sm { height:28px; padding:0 9px; font-size:12px; gap:6px; }
-/* Icon only (the working folder left of Import): square, as tall as the buttons beside it */
+/* Icon only (the workspace directory left of Import): square, as tall as the buttons beside it */
 .btn.ico { width:30px; padding:0; justify-content:center; }
 .btn.primary { background:var(--acc); border-color:var(--acc); color:#1b1206; font-weight:600; gap:10px; padding:0 12px; }
 .btn.primary:hover:not(:disabled) { background:#f5a84f; }

@@ -2198,8 +2198,8 @@ async function showStart(on: boolean): Promise<void> {
     card.addEventListener('click', () => { if (!cur) void openProject(p.id); showStart(false); });
     const item = el('div', { className: 'recent-item' }, card);
     item.dataset.name = p.name.toLowerCase();
-    // The working folder in the file manager (model.py, print-settings.json, exports/), also for the open model
-    const openDir = el('button', { className: 'recent-open', title: `Open the working folder of “${p.name}”`, ariaLabel: `Open the working folder of ${p.name}` }, icon('openext', 14));
+    // The workspace directory in the file manager (model.py, inputs/, exports/), also for the open model
+    const openDir = el('button', { className: 'recent-open', title: `Open the workspace directory of “${p.name}”`, ariaLabel: `Open the workspace directory of ${p.name}` }, icon('openext', 14));
     openDir.addEventListener('click', () => void api.project.revealEntry(p.id).then((r) => { if (!r.ok) toast(r.error ?? 'The folder could not be opened.', 'error'); }));
     if (cur) { item.append(openDir); return item; }
     // Entfernen (E69): Arbeitsordner in den Papierkorb, die Rückfrage im Hauptprozess sagt, was dabei verloren geht

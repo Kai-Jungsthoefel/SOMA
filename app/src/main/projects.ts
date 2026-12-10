@@ -1523,7 +1523,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     return true;
   }
 
-  /** The working folder of a model from the start page (a folder of the user's in folder mode) in the file manager. */
+  /** The workspace directory of a model from the start page (a folder of the user's in folder mode) in the file manager. */
   async revealEntry(id: string): Promise<{ ok: boolean; error?: string }> {
     if (!isProjectId(id)) return { ok: false, error: 'This model no longer exists on this computer.' };
     const dir = projectDir(id);
