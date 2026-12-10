@@ -1675,8 +1675,10 @@ $('btn-open-folder').addEventListener('click', () => { menus.close(); void doOpe
 $('btn-save').addEventListener('click', () => void doSave(false));
 $('btn-save-menu').addEventListener('click', () => void doSave(false));
 $('btn-move').addEventListener('click', () => void doSave(true));
-$('btn-reveal').addEventListener('click', () => void api.project.reveal());
+$('btn-reveal').addEventListener('click', () => void api.project.reveal(true));
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
+$('btn-reveal-work').addEventListener('click', () => void api.project.reveal(true));
+$('btn-workdir').addEventListener('click', () => { if (project) void api.project.reveal(true); });
 // Make a copy (model menu): the version shown in the timeline, otherwise the model as it is now
 $('btn-copy').addEventListener('click', () => { menus.close(); void doCopy(versions.previewed?.hash); });
 
@@ -2196,7 +2198,10 @@ async function showStart(on: boolean): Promise<void> {
     card.addEventListener('click', () => { if (!cur) void openProject(p.id); showStart(false); });
     const item = el('div', { className: 'recent-item' }, card);
     item.dataset.name = p.name.toLowerCase();
-    if (cur) return item;
+    // The workspace directory in the file manager (model.py, inputs/, exports/), also for the open model
+    const openDir = el('button', { className: 'recent-open', title: `Open the workspace directory of “${p.name}”`, ariaLabel: `Open the workspace directory of ${p.name}` }, icon('openext', 14));
+    openDir.addEventListener('click', () => void api.project.revealEntry(p.id).then((r) => { if (!r.ok) toast(r.error ?? 'The folder could not be opened.', 'error'); }));
+    if (cur) { item.append(openDir); return item; }
     // Entfernen (E69): Arbeitsordner in den Papierkorb, die Rückfrage im Hauptprozess sagt, was dabei verloren geht
     const rm = el('button', { className: 'recent-rm', title: p.folder ? `Remove “${p.name}” from the list. The folder stays.` : `Remove “${p.name}” from this computer`, ariaLabel: `Remove ${p.name}` }, icon('trash', 14));
     rm.addEventListener('click', () => void (async () => {
@@ -2204,7 +2209,7 @@ async function showStart(on: boolean): Promise<void> {
       if (r.error) toast(r.error, 'error');
       if (r.removed) { toast(p.folder ? `“${p.name}” removed from the list. The folder stays as it is.` : `“${p.name}” removed. The working folder is in the Recycle Bin.`, 'ok'); void showStart(true); }
     })());
-    item.append(rm);
+    item.append(rm, openDir);
     return item;
   }), el('div', { id: 'start-nomatch', className: 'c3', textContent: 'No model matches the filter.', hidden: true }));
   if (!agents.length) await refreshAgents();
