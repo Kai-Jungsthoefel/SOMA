@@ -9,6 +9,16 @@ the version is bumped.
 ### Added
 
 - Open the working folder: a folder button left of Import opens it in the file manager, the folder icon at the top of the Files panel now opens the working folder (before, it selected the model file), the model menu has "Show working folder" next to the entry that still shows the `.soma` file, and every card under Recent has an icon next to the bin that opens that model's working folder.
+- Make a copy of a model: "Make a copy …" in the model menu (Ctrl Shift S) asks for the name of the copy (`<name> copy.soma` next to the original suggested) and opens it as a new model, with everything the model has now, changes not saved yet included, and a history of its own. The original stays as it is, its file and its history too. Any version in the timeline can be copied too: "Make a copy" next to Restore, or "Make a copy of this version …" in the model menu while the version is shown.
+
+### Changed
+
+- "Save as …" is now "Rename or move …", which says what it always did: the model stays the same (its history, its SOMA AI conversations, its place under Recent) and lives in the new file from then on. Its previous file now goes into SOMA's backups (Settings > Storage > Backups), so no second file of the same model stays behind; if it was saved on another computer in the meantime, it stays where it is. For a separate version, use "Make a copy …". Ctrl Shift S, the usual shortcut for "Save as", makes a copy. External agents that save under another path (`soma mcp`, `soma app save --path`) rename or move the file the same way.
+- When the model file was saved on another computer, Save offers "Make a copy …" instead of "Save as …": your version becomes a new model with a file of its own, and the other version stays in the file.
+
+### Fixed
+
+- Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).
 
 ## [1.1.0] - 2026-11-29
 

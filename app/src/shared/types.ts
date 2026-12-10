@@ -353,7 +353,17 @@ export interface SaveState {
   /** Zeitpunkt des letzten Speicherns (ms seit 1970), null wenn noch nie gespeichert. */
   savedAt: number | null;
 }
-export interface SaveResult { cancelled: boolean; zipPath?: string; snapshot?: string | null; files?: number; bytes?: number; warnings?: string[]; error?: string }
+/**
+ * `previous`: after "Rename or move …" (or an external agent naming another file) the model's previous file. `backup`:
+ * where it went (workspace-backups). Without `backup` it stayed where it was, and `kept` says why.
+ * `copied`: the file was saved elsewhere and the user chose "Make a copy …" instead: the copy is open now, this model
+ * was not saved.
+ */
+export interface SaveResult {
+  cancelled: boolean; zipPath?: string; snapshot?: string | null; files?: number; bytes?: number; warnings?: string[]; error?: string;
+  previous?: { path: string; backup?: string; kept?: string };
+  copied?: boolean;
+}
 export interface OpenResult { cancelled: boolean; opened?: boolean; error?: string }
 
 /** `byApp`: Stand hat die App angelegt (Start, Snapshot, Wiederherstellen), sonst der Agent oder der Nutzer. */
@@ -510,11 +520,21 @@ export interface SomaApi {
     onOpenFile(cb: (file: string) => void): void;
     onChanged(cb: (p: ProjectInfo) => void): void;
     saveState(): Promise<SaveState>;
-    save(saveAs?: boolean): Promise<SaveResult>;
+    /**
+     * Saves into the model's file (the first time it asks where). `move`: "Rename or move …": asks for a new name or
+     * place, saves there (same model, same id) and puts the previous file into the backups.
+     */
+    save(move?: boolean): Promise<SaveResult>;
     /** Öffnet eine Modelldatei (.soma, auch .zip, E79). */
     openZip(): Promise<OpenResult>;
     /** „Open folder“ (Ordner-Modus): Ordner wählen, Hinweis, was angelegt und geändert wird, dann öffnen. */
     openFolder(): Promise<OpenResult>;
+    /**
+     * "Make a copy …": a new model (new id) from this one, with a fresh history. Asks for its name, then opens it. Without
+     * `hash` the copy is the model as it is now, unsaved changes included; with `hash` it is that version from the history.
+     * The original is never changed, neither its file nor its history.
+     */
+    makeCopy(hash?: string): Promise<OpenResult>;
     /** Das ganze Modell als ZIP exportieren (E79), ohne Snapshot. Die Modelldatei bleibt, wie sie ist. */
     exportZip(): Promise<ExportResult>;
     /** Neues Modell aus einem CadQuery-Skript (E100): Dateidialog, Import, erster Build. */

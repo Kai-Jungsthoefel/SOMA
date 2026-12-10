@@ -101,10 +101,11 @@ TOOLS = [
     dict(name="show", description="Shows the user your work: opens the SOMA window with this model, or brings it to "
          "the front. Opens the model in SOMA first if no window has it.", inputSchema=_schema({"folder": FOLDER}, ["folder"])),
     dict(name="save", description="Saves the model as a .soma file (the file the user keeps and shares). The first "
-         "time, give a path, or SOMA shows its window and asks the user where. Models opened as a folder are saved in "
-         "place already.",
+         "time, give a path, or SOMA shows its window and asks the user where. A path later renames or moves the "
+         "model's file: it is the same model, and its previous file goes into SOMA's backups. Models opened as a "
+         "folder are saved in place already.",
          inputSchema=_schema({"folder": FOLDER, "path": {"type": "string", "description": "Full path of the .soma file, "
-                              "only needed the first time or to save under another name."}}, ["folder"])),
+                              "only needed the first time or to rename or move the file."}}, ["folder"])),
     dict(name="install_packages", description="Installs extra Python packages for this model into its own "
          "environment (what AGENTS.md calls pip install). soma build records them in requirements.txt.",
          inputSchema=_schema({"folder": FOLDER, "packages": {**NAMES, "description": "Package names, optionally with a "
@@ -348,9 +349,17 @@ def tool_save(args):
     r = bridge.request(_window(folder, open_it=True), "save", body, timeout=900)
     if r.get("cancelled"):
         return _text("The user cancelled saving.", error=True)
+    if r.get("copied"):
+        return _text("The model file was saved elsewhere in the meantime, so the user made a copy instead: a new model, "
+                     "now open in SOMA in a folder of its own. This model was not saved.", error=True)
     if not r.get("ok"):
         raise ToolError(r.get("error") or "Saving failed.")
     lines = [f"Saved: {r.get('zipPath')}"] + [f"Note: {w}" for w in r.get("warnings", [])]
+    prev = r.get("previous") or {}
+    if prev.get("backup"):
+        lines.append(f"The previous file {prev.get('path')} is in SOMA's backups now: {prev['backup']}")
+    elif prev.get("kept"):
+        lines.append(f"Note: {prev['kept']}")
     return _text("\n".join(lines))
 
 

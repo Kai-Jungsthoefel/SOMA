@@ -889,7 +889,7 @@ def main(argv=None):
     a_open.add_argument("--show", action="store_true", help="show the window right away")
     a_show = acts.add_parser("show", help="show the SOMA window with this model to the user (opens it if needed)")
     a_save = acts.add_parser("save", help="save the model as a .soma file")
-    a_save.add_argument("--path", help="the .soma file (the first time, or to save under another name)")
+    a_save.add_argument("--path", help="the .soma file (the first time, or to rename or move the model's file)")
     a_shot = acts.add_parser("screenshot", help="picture of the SOMA window as the user sees it")
     a_shot.add_argument("--out", help="PNG file (default: renders/window.png in the model)")
     a_inst = acts.add_parser("install", help="install extra Python packages into the model's own environment")
