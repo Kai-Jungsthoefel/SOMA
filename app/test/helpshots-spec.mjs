@@ -136,6 +136,7 @@ export const SHOTS = [
     marks: [
       { label: 'Timeline', sel: '#vtrack', at: 't', box: true },
       { label: 'Back to now', sel: '#btn-live', at: 't' },
+      { label: 'Make a copy', sel: '#btn-copy-version', at: 't' },
       { label: 'Restore', sel: '#btn-restore', at: 't' },
     ],
   },

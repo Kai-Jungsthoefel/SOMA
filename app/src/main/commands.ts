@@ -75,9 +75,9 @@ export function registerCommands(ctl: ProjectController, handle: Handle, on: On)
     return r.opened ? ctl.info() : null;
   });
   handle('project:saveState', () => ctl.saveState());
-  handle('project:save', (saveAs?: boolean) => ctl.save(!!saveAs));
+  handle('project:save', (move?: boolean) => ctl.save(!!move));
   handle('project:openZip', () => ctl.openZip());
-  handle('project:clone', (hash?: unknown) => ctl.clone(typeof hash === 'string' ? hash : undefined));
+  handle('project:makeCopy', (hash?: unknown) => ctl.makeCopy(typeof hash === 'string' ? hash : undefined));
   handle('project:openFolder', () => ctl.openFolder());
   handle('project:exportZip', () => ctl.exportZip());
   handle('project:createFromCadQuery', () => ctl.createFromCadQuery());
