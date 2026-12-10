@@ -79,6 +79,20 @@ def _mtime_ms(p):
         return None
 
 
+def _drop_python_links(env):
+    """Remove the links bin/python* of an existing environment, so that venv's upgrade links them to the current base.
+
+    venv keeps a link that is already there, even one to a Python that is gone. The base moves when the app does: an
+    AppImage runs from a new /tmp/.mount_* folder on every start, which is removed when it ends. Only links are
+    removed, never files (an environment made with copies keeps them, venv's upgrade replaces them)."""
+    if os.name == "nt":
+        return
+    bindir = env / "bin"
+    for p in bindir.glob("python*") if bindir.is_dir() else []:
+        if p.is_symlink():
+            p.unlink()
+
+
 def ensure(project):
     """Legt die Projektumgebung an oder bringt sie auf den Stand der Basis. Gibt ein Ergebnis-Dict zurueck, wirft nicht.
 
@@ -98,6 +112,8 @@ def ensure(project):
     # Nur wenn noetig: Ein laufendes python.exe der Umgebung (Terminal) liesse sich nicht ersetzen
     if not exists or cleared or old.get("base_python") != sys.executable:
         try:
+            if exists and not cleared:
+                _drop_python_links(env)
             venv.EnvBuilder(with_pip=False, clear=cleared, upgrade=exists and not cleared, symlinks=os.name != "nt").create(str(env))
         except Exception as e:  # noqa: BLE001  (Rechte, volle Platte, fehlende venv-Dateien: melden)
             return dict(ok=False, error=f"The project environment could not be created: {type(e).__name__}: {e}")

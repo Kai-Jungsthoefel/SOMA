@@ -104,6 +104,22 @@ try {
   const [ccxEnv, ccxBase] = [await ccxOf(envPy), await ccxOf(basePy)];
   check('CalculiX wird aus .soma/env gefunden wie aus der Basis', ccxEnv === ccxBase && /^CCX /.test(ccxEnv), `${ccxEnv} / Basis ${ccxBase}`);
 
+  // ---- 1c) The base moved (an AppImage runs from a new /tmp/.mount_* folder on every start): the links follow ----
+  if (process.platform !== 'win32') {
+    const gone = '/nonexistent/.mount_SOMA-old/python3';
+    const bin = path.join(envDir, 'bin');
+    const absLinks = fs.readdirSync(bin).filter((f) => /^python/.test(f) && fs.lstatSync(path.join(bin, f)).isSymbolicLink()
+      && path.isAbsolute(fs.readlinkSync(path.join(bin, f))));
+    for (const f of absLinks) { fs.rmSync(path.join(bin, f)); fs.symlinkSync(gone, path.join(bin, f)); }
+    const infoFile = path.join(envDir, 'soma-env.json');
+    fs.writeFileSync(infoFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(infoFile, 'utf8')), base_python: gone }));
+    check('Test setup: .soma/env points to a Python that is gone', absLinks.length > 0 && !fs.existsSync(envPy), absLinks.join(', '));
+    const outE = await new Promise((resolve) => execFile(basePy, ['-m', 'soma', 'env', '--project', dir], { cwd: dir, env: bare, timeout: 120000 }, (e, out, err) => resolve(`${out}${err}`)));
+    check('`soma env` from the moved base links .soma/env to it again', fs.existsSync(envPy) && samePath(envPy, basePy), outE.trim().slice(-200));
+    const outB2 = await runPy('build');
+    check('… and `python -m soma build` from .soma/env works again', /Build ok/.test(outB2), outB2.trim().slice(-200));
+  }
+
   // ---- 2) pip im Terminal ----
   const tid = await ev(() => window.__t.terminals.activeId);
   const termText = () => ev((id) => window.__t.termText(id), tid);

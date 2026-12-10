@@ -19,6 +19,7 @@ the version is bumped.
 
 - External agents: a render that takes longer than 15 minutes (a long video) in a SOMA without a window (headless) is no longer cut off. The window counted the render as no work and ended itself as unused.
 - Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).
+- Linux AppImage: a model's environment kept pointing to the Python of the AppImage's first start. The AppImage runs from a new temporary folder on every start, so `.soma/env/bin/python -m soma` and `pip install` in SOMA's terminal failed from the second start on. Opening the model now points the environment to the current Python again.
 
 ## [1.1.0] - 2026-11-29
 
