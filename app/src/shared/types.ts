@@ -513,6 +513,11 @@ export interface SomaApi {
     openZip(): Promise<OpenResult>;
     /** „Open folder“ (Ordner-Modus): Ordner wählen, Hinweis, was angelegt und geändert wird, dann öffnen. */
     openFolder(): Promise<OpenResult>;
+    /**
+     * A new model from this one, with a fresh history: asks for its name, then opens it. Without `hash` the model is saved
+     * first and copied as it is now, with `hash` the copy is that version from the history.
+     */
+    clone(hash?: string): Promise<OpenResult>;
     /** Das ganze Modell als ZIP exportieren (E79), ohne Snapshot. Die Modelldatei bleibt, wie sie ist. */
     exportZip(): Promise<ExportResult>;
     /** Neues Modell aus einem CadQuery-Skript (E100): Dateidialog, Import, erster Build. */

@@ -868,6 +868,84 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     return { cancelled: false, opened: true };
   }
 
+  /**
+   * "Clone": a new model from this one, asking for its name (a file dialog, "<name> copy.soma" next to the model's file
+   * suggested). Without `hash` the model is saved first and the copy is its current state; with `hash` the copy is that
+   * version from the history, and the model itself stays as it is. The copy gets a new id (with the same id SOMA would
+   * take it for the same model) and a history of its own that starts with one first commit.
+   */
+  async clone(hash?: string): Promise<OpenResult> {
+    const s = this.need();
+    if (s.folder) return { cancelled: false, error: 'This model is a folder of yours: copy the folder in the file manager and open the copy with "Open folder".' };
+    if (hash !== undefined && !/^[0-9a-f]{7,40}$/.test(hash)) return { cancelled: false, error: 'Invalid version' };
+    let source: string; // a model file (.soma) with the files of the copy
+    let ofFile: string | undefined; // the file of this model, when known
+    if (hash === undefined) {
+      const saved = await this.save();
+      if (saved.cancelled || saved.error || !saved.zipPath) return { cancelled: !!saved.cancelled, error: saved.error };
+      source = ofFile = saved.zipPath;
+    } else {
+      if (!(await s.git.run(['cat-file', '-e', `${hash}^{commit}`])).ok) return { cancelled: false, error: 'This version is not in the history (any more).' };
+      ofFile = getAppState(s.id).zipPath;
+      // That version's files as a ZIP, straight from Git: the working folder and the history of this model stay untouched
+      source = path.join(os.tmpdir(), `soma-clone-${randomUUID()}.zip`);
+      const a = await s.git.run(['archive', '--format=zip', '-o', source, hash]);
+      if (!a.ok) return { cancelled: false, error: `The version could not be read: ${(a.err || a.out).trim().slice(0, 300)}` };
+    }
+    try { return await this.cloneFrom(s, source, ofFile, hash); } finally { if (source !== ofFile) fs.rmSync(source, { force: true }); }
+  }
+
+  private async cloneFrom(s: Session, source: string, ofFile: string | undefined, hash?: string): Promise<OpenResult> {
+    const name = readProjectJson(s.id)?.name ?? 'Model';
+    const stem = ofFile && fs.existsSync(path.dirname(ofFile))
+      ? path.join(path.dirname(ofFile), path.basename(ofFile, path.extname(ofFile)))
+      : path.join(documentsDir(), safeFileName(name));
+    let suggest = `${stem} copy${MODEL_EXT}`;
+    for (let n = 2; fs.existsSync(suggest); n++) suggest = `${stem} copy ${n}${MODEL_EXT}`;
+    const chosen = await choosePath(this.getWin(), 'save', suggest, 'Clone model: name of the copy');
+    if (!chosen) return { cancelled: true };
+    const target = modelPath(chosen);
+    if (ofFile && samePath(target, ofFile)) return { cancelled: false, error: 'That is the file of this model. Pick another name for the copy.' };
+    if (fs.existsSync(target)) {
+      // The dialog asked about the name it saw; one with .soma added it did not see
+      if (target !== chosen) {
+        const c = await choose(this.getWin(), { title: 'Clone model', message: `${path.basename(target)} already exists. Replace it?`, detail: target, buttons: ['Replace', 'Cancel'] });
+        if (c !== 0) return { cancelled: true };
+      }
+      // Never silently: the replaced file goes into the backups
+      try {
+        const dir = path.join(backupsDir(), `clone-replaced-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.copyFileSync(target, path.join(dir, path.basename(target))); // not rename: the file may be on another drive
+        fs.rmSync(target);
+      } catch (e) { return { cancelled: false, error: `The file there could not be backed up, nothing was replaced: ${e instanceof Error ? e.message : String(e)}` }; }
+    }
+    const id = randomUUID();
+    const from = `Cloned from “${name}”${hash ? ` (version ${hash.slice(0, 7)})` : ''}`;
+    try {
+      const dir = await extractProject(source, id);
+      const file = path.join(dir, '.soma', 'project.json');
+      let pj: Record<string, unknown>;
+      try { pj = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>; } catch {
+        fs.rmSync(dir, { recursive: true, force: true });
+        throw new Error('.soma/project.json is missing or unreadable in it');
+      }
+      fs.writeFileSync(file, `${JSON.stringify({ ...pj, id, name: path.basename(target, MODEL_EXT), created: new Date().toISOString() }, null, 2)}\n`);
+      patchAppState(id, {}); // second copy of the project state (E27)
+      // The copy starts its own history: the files as they are now, in one first commit (a new repository, like a new model)
+      fs.rmSync(path.join(dir, '.git'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      try { await new GitRepo(dir).init(from); } catch (e) {
+        console.error('[soma] Could not create the Git history of the copy:', e); // usable without, the project check reports it
+      }
+    } catch (e) {
+      return { cancelled: false, error: `The copy could not be made: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    await this.open(id);
+    // Writes the copy's file under the new id
+    const r = await this.save(false, target);
+    return { cancelled: false, opened: true, error: r.error };
+  }
+
   // ---- Verlauf ----------------------------------------------------------------------------------------------------
 
   async gitLog(): Promise<GitLog> {

@@ -17,6 +17,7 @@ const api: SomaApi = {
     save: (saveAs) => ipcRenderer.invoke('project:save', saveAs),
     openZip: () => ipcRenderer.invoke('project:openZip'),
     openFolder: () => ipcRenderer.invoke('project:openFolder'),
+    clone: (hash) => ipcRenderer.invoke('project:clone', hash),
     exportZip: () => ipcRenderer.invoke('project:exportZip'),
     createFromCadQuery: () => ipcRenderer.invoke('project:createFromCadQuery'),
     onStep: (cb) => { ipcRenderer.on('project:step', (_e, s) => cb(s)); },

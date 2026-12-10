@@ -6,6 +6,10 @@ the version is bumped.
 
 ## [Unreleased]
 
+### Added
+
+- Clone a model: "Clone …" in the model menu (next to Open and Open folder) saves the model, asks for the name of the copy (`<name> copy.soma` next to it suggested), then opens the copy as a new model whose history starts fresh. Any version in the timeline can be cloned too: Clone next to Restore, or "Clone this version …" in the model menu while the version is shown.
+
 ### Fixed
 
 - Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).

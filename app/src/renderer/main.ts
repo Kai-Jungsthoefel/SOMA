@@ -1287,7 +1287,7 @@ function scheduleThumb(): void {
 }
 
 const versions = new VersionsBar({
-  dots: $('vdots'), info: $('vinfo'), problem: $('vproblem'), restore: $<HTMLButtonElement>('btn-restore'), live: $<HTMLButtonElement>('btn-live'),
+  dots: $('vdots'), info: $('vinfo'), problem: $('vproblem'), restore: $<HTMLButtonElement>('btn-restore'), clone: $<HTMLButtonElement>('btn-clone-version'), live: $<HTMLButtonElement>('btn-live'),
   banner: $('preview-banner'), bannerTitle: $('bn-title'), bannerSub: $('bn-sub'), viewer: $('viewer'),
 }, {
   async show(res: PreviewResult | null, restored = false) {
@@ -1303,6 +1303,7 @@ const versions = new VersionsBar({
   toast,
   beforeRestore: () => leaveEditor('Restore version'), // Wiederherstellen ersetzt Dateien
   busy: (title, cancel) => busy.show(title, cancel),
+  clone: (hash) => doClone(hash),
 });
 
 /**
@@ -1388,7 +1389,7 @@ async function onProject(p: ProjectInfo): Promise<void> {
   if (codeOpen) void code.open(p.entry); // die Code-Spalte bleibt offen, dann nicht leer
   // Ordner-Modus: Der Ordner ist das Modell (kein Speichern als .soma), den Verlauf gibt es nur zum Ansehen
   versions.setReadOnly(p.folder);
-  $('btn-save').hidden = $('btn-saveas').hidden = p.folder;
+  $('btn-save').hidden = $('btn-saveas').hidden = $('btn-clone').hidden = p.folder;
   resetViewLists();
   applyDisplayDefaults();
   selection = null;
@@ -1653,7 +1654,11 @@ async function renderRecent(): Promise<void> {
   $('recent-list').replaceChildren(...others.map((p) => menuItem(p.name, { icon: 'cube', sub: fmtWhen(p.modified, true), onClick: () => void openProject(p.id) })));
 }
 
-$('btn-doc').addEventListener('click', () => { void renderRecent().then(() => menus.toggle($('menu-doc'), $('btn-doc'))); });
+$('btn-doc').addEventListener('click', () => {
+  // The menu says what Clone copies: the version in the preview or the model as it is now
+  $('btn-clone-label').textContent = versions.previewed ? 'Clone this version …' : 'Clone …';
+  void renderRecent().then(() => menus.toggle($('menu-doc'), $('btn-doc')));
+});
 $('btn-new').addEventListener('click', () => void doNew());
 $('btn-new-cq').addEventListener('click', () => { menus.close(); void doNewFromCadQuery(); });
 $('btn-open').addEventListener('click', () => void doOpen());
@@ -1663,6 +1668,26 @@ $('btn-save-menu').addEventListener('click', () => void doSave(false));
 $('btn-saveas').addEventListener('click', () => void doSave(true));
 $('btn-reveal').addEventListener('click', () => void api.project.reveal());
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
+// Clone (model menu): the version shown in the timeline, otherwise the model as it is now
+$('btn-clone').addEventListener('click', () => { menus.close(); void doClone(versions.previewed?.hash); });
+
+/** A new model from this one (without `hash` as it is now, saved first; with `hash` that version), with its own history. */
+async function doClone(hash?: string): Promise<void> {
+  if (!project || loading.active || saving) return;
+  if (!hash) {
+    // Like Save: the inputs in the editor first, so the original and its copy have them
+    const c = await code.saveAll();
+    if (!c.ok) { toast('Not everything in the editor could be saved (see the note in the code). So the model is not cloned.', 'error'); return; }
+  } else if (!(await leaveEditor('Clone version'))) return; // the copy opens in this window
+  const r = await api.project.clone(hash).catch((e: unknown) => ({ cancelled: false, opened: false, error: e instanceof Error ? e.message : String(e) }));
+  if (r.error) toast(r.error, 'error');
+  if (!r.opened) return;
+  project = await api.project.current(); // named after the copy's file
+  $('doc-name').textContent = project.name;
+  tree.setTitle(fileView.title ?? project.name);
+  void refreshSaveState();
+  if (!r.error) toast(`This is the copy, a new model: ${project.name}. The original stays under Recent${hash ? '' : ', saved'}.`, 'info');
+}
 $('btn-start').addEventListener('click', () => showStart(true));
 $('btn-home').addEventListener('click', () => showStart(true));
 // Versionsnummer (E68): neben dem Namen auf der Startseite und im Hinweis des Logos

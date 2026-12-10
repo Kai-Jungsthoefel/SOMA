@@ -25,13 +25,13 @@ function nextAnswer<T>(what: string): T {
  * Modelldatei wählen. Gespeichert wird als .soma (E79), geöffnet wird auch eine ZIP (ältere Modelle, „Export als ZIP“).
  * `defaultName`: Dateiname in Dokumente oder ein absoluter Pfad.
  */
-export async function choosePath(win: BrowserWindow | null, kind: 'save' | 'open', defaultName: string): Promise<string | null> {
+export async function choosePath(win: BrowserWindow | null, kind: 'save' | 'open', defaultName: string, title = 'Save model'): Promise<string | null> {
   before();
   if (testMode()) return nextAnswer<string | null>(`${kind} path`);
   const defaultPath = path.isAbsolute(defaultName) ? defaultName : path.join(app.getPath('documents'), defaultName);
   if (kind === 'save') {
     const filters = [{ name: 'SOMA model', extensions: ['soma'] }];
-    const r = win ? await dialog.showSaveDialog(win, { title: 'Save model', defaultPath, filters }) : await dialog.showSaveDialog({ title: 'Save model', defaultPath, filters });
+    const r = win ? await dialog.showSaveDialog(win, { title, defaultPath, filters }) : await dialog.showSaveDialog({ title, defaultPath, filters });
     return r.canceled || !r.filePath ? null : r.filePath;
   }
   const filters = [{ name: 'SOMA model (.soma, .zip)', extensions: ['soma', 'zip'] }];
