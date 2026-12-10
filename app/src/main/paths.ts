@@ -1,12 +1,12 @@
-import { app } from 'electron';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { platform } from './platform';
 import type { SkillDirs } from './skills';
 
 /** App-Daten. Fuer Tests per SOMA_USER_DATA umleitbar, damit nichts im echten Profil landet. */
 export function userDataDir(): string {
-  return process.env.SOMA_USER_DATA || app.getPath('userData');
+  return process.env.SOMA_USER_DATA || platform().userData();
 }
 
 export const workspacesDir = () => path.join(userDataDir(), 'workspaces');
@@ -35,30 +35,34 @@ export const logsDir = () => path.join(userDataDir(), 'logs');
  */
 export const warmDir = () => path.join(userDataDir(), 'python-start');
 
+/** The app folder with resources/ and node_modules/ (development: app/, installed: inside the package). */
+export const appRoot = () => platform().appRoot();
+
 /** Vorlage fuer neue Projekte (liegt neben dem Programm, spaeter im Installationspaket). */
-export const templateDir = () => path.join(app.getAppPath(), 'resources', 'template');
+export const templateDir = () => path.join(appRoot(), 'resources', 'template');
 
 /** Mitgelieferte Skills (E17), je einer als Markdown. */
-export const skillsDir = () => path.join(app.getAppPath(), 'resources', 'skills');
+export const skillsDir = () => path.join(appRoot(), 'resources', 'skills');
 /** Bilder der Anleitung (E83), der Text ist der mitgelieferte Skill `soma-app.md`. */
-export const helpDir = () => path.join(app.getAppPath(), 'resources', 'help');
+export const helpDir = () => path.join(appRoot(), 'resources', 'help');
 /** Eigene und bearbeitete Skills des Nutzers (E78), gelten für die ganze App. */
 export const userSkillsDir = () => path.join(userDataDir(), 'skills');
 /** Beide Ordner der Bibliothek der Skills. */
-export const skillDirs = (): SkillDirs => ({ bundled: skillsDir(), user: userSkillsDir(), history: path.join(app.getAppPath(), 'resources', 'skill-history.br') });
+export const skillDirs = (): SkillDirs => ({ bundled: skillsDir(), user: userSkillsDir(), history: path.join(appRoot(), 'resources', 'skill-history.br') });
 /** Sicherungen eigener Skills (gelöscht, zurückgesetzt, beim Import ersetzt oder außerhalb der App geändert). */
 export const libraryBackupsDir = () => path.join(backupsDir(), 'skills-library');
 
 /** App-Icon (E44) für Fenster und Taskleiste. Windows nimmt die ICO mit allen Größen, andere Systeme das PNG. */
-export const appIcon = () => path.join(app.getAppPath(), 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+export const appIcon = () => path.join(appRoot(), 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 /**
  * Mitgelieferte Basisumgebung im Installationspaket: eigenständiges Python mit soma, gebaut von
  * python/scripts/build_runtime.py, von electron-builder nach resources/python gelegt. Nur in der installierten App.
  */
 export function bundledPythonDir(): string | null {
-  if (!app.isPackaged) return null;
-  const dir = path.join(process.resourcesPath, 'python');
+  const res = platform().packagedResources();
+  if (!res) return null;
+  const dir = path.join(res, 'python');
   return fs.existsSync(path.join(dir, process.platform === 'win32' ? 'python.exe' : path.join('bin', 'python3'))) ? dir : null;
 }
 
@@ -113,7 +117,7 @@ export function pythonBinDirs(): string[] {
  * gestartet stimmt der PATH schon. Scheitert die Shell (Zeitlimit, ungewohnte Ausgabe), bleibt der PATH, wie er ist.
  */
 export function adoptLoginShellPath(): void {
-  if (process.platform === 'win32' || !app.isPackaged) return;
+  if (process.platform === 'win32' || !platform().packagedResources()) return;
   const shell = process.env.SHELL || '/bin/bash';
   try {
     const r = spawnSync(shell, ['-ilc', 'printf "\\n__SOMA_PATH__=%s\\n" "$PATH"'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });

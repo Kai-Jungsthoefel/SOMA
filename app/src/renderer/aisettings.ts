@@ -2,7 +2,7 @@ import { accountLabel, accountProvider, AI_ACCOUNT_PROVIDERS, EFFORT_LABEL, EFFO
 import type { SettingsPatch, SettingsResult, SettingsState } from '../shared/settings';
 import type { AiSignInPage, AiStatus, SomaApi, VoiceStatus } from '../shared/types';
 import { VOICE_LANGUAGES, VOICE_MODEL } from '../shared/voice';
-import { effortText, keyForm, showEffortMenu, showModelMenu, signInCode } from './aiparts';
+import { effortText, keyForm, showEffortMenu, pasteSignIn, showModelMenu, signInCode } from './aiparts';
 import { icon } from './icons';
 import type { SettingsPage } from './settings';
 import { field, group, head, toggle } from './settingspages';
@@ -187,6 +187,9 @@ export class AiPage implements SettingsPage {
         control = el('div', { className: 'st-ai-wait' }, el('span', { className: 'spin' }, icon('spin', 14, 2.4)), el('span', { textContent: 'Waiting for the browser …' }), again, cancel);
         // GitHub's device flow: the code to type on the page, SOMA cannot fill it in there
         if (page?.code) extra = el('div', { className: 'st-ai-code' }, el('span', { textContent: 'Type this code on the GitHub page:' }), signInCode(page.code, this.deps.toast));
+        // ChatGPT in the web version: the address the page ends at, pasted by hand (aiparts.ts)
+        const paste = pasteSignIn(this.deps.api, p.id);
+        if (paste.length) extra = el('div', {}, ...paste);
       } else {
         const b = el('button', { className: 'btn sm acc', textContent: `Sign in with ${p.label}`, disabled: !!this.signing });
         b.dataset.act = p.id === 'openai' ? 'chatgpt' : p.id;

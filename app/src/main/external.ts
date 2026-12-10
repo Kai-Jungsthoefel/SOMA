@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron';
 import path from 'node:path';
 import { getAppState } from './workspace';
 import { pythonExe } from './paths';
@@ -14,8 +13,17 @@ import type { ExternalInfo } from '../shared/types';
  * and saving the model file. A window never leaves its model for another one: the user may be working in it.
  * Headless (E113 step 3): a window started without showing itself, the same app with the same code, until show.
  */
+/** The window (or browser tab) of the host as external agents see it, null while it is closing. */
+export interface ExternalWindow {
+  visible: boolean;
+  minimized: boolean;
+  focused: boolean;
+  /** What the user sees, at most 1600 pixels wide. */
+  capture(): Promise<{ png: Buffer; width: number; height: number }>;
+}
+
 export interface ExternalDeps {
-  win(): BrowserWindow | null;
+  win(): ExternalWindow | null;
   ctl(): ProjectController | null;
   /** Starts another SOMA window (main.ts), with a model file or folder, or a new model. Returns its process id. */
   newWindow(open: ({ target: string } | { create: string }) & { headless: boolean }): number | null;
@@ -76,7 +84,7 @@ async function status(d: ExternalDeps): Promise<Reply> {
     status: 200,
     body: {
       ok: true, pid: process.pid, version: d.version,
-      window: win && !win.isDestroyed() ? { visible: win.isVisible(), minimized: win.isMinimized(), focused: win.isFocused(), headless: d.headless() } : null,
+      window: win ? { visible: win.visible, minimized: win.minimized, focused: win.focused, headless: d.headless() } : null,
       model: model ? { ...model, ...extra } : null,
       ...(model ? {} : { openError: d.openError() }),
     },
@@ -102,7 +110,7 @@ export async function handleExternal(route: string, body: unknown, d: ExternalDe
       return pid ? { status: 200, body: { ok: true, pid } } : fail(500, 'SOMA could not start a new window.');
     }
   }
-  if (!win || win.isDestroyed() || !ctl) return fail(503, 'This SOMA window is closing.');
+  if (!win || !ctl) return fail(503, 'This SOMA window is closing.');
   switch (route) {
     case 'show': {
       if (body && (body as { project?: unknown }).project !== undefined) { const e = sameModel(ctl, body); if (e) return fail(409, e); }
@@ -113,12 +121,9 @@ export async function handleExternal(route: string, body: unknown, d: ExternalDe
       const e = sameModel(ctl, body);
       if (e) return fail(409, e);
       if (d.headless()) return fail(409, 'SOMA works on this model without a window (headless), so there is nothing to see. Use render for the model, or show to open the window for the user first.');
-      if (win.isMinimized()) return fail(409, 'The SOMA window is minimized, so it shows nothing. Bring it to the front first (show).');
-      let img = await win.webContents.capturePage();
-      // A high-resolution screen gives three times the pixels: more than an agent needs to see, and slow to send
-      if (img.getSize().width > 1600) img = img.resize({ width: 1600, quality: 'good' });
-      const size = img.getSize();
-      return { status: 200, body: { ok: true, png: img.toPNG().toString('base64'), width: size.width, height: size.height, visible: win.isVisible() } };
+      if (win.minimized) return fail(409, 'The SOMA window is minimized, so it shows nothing. Bring it to the front first (show).');
+      const img = await win.capture();
+      return { status: 200, body: { ok: true, png: img.png.toString('base64'), width: img.width, height: img.height, visible: win.visible } };
     }
     case 'save': {
       const e = sameModel(ctl, body);
