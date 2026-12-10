@@ -41,7 +41,8 @@ jobs:
   # The web version (web/) runs the main process of app/ on a server: its unit, server and browser tests on Linux, so a
   # change in app/ that breaks the web shows up here (issue #14)
   web:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: Playwright installs its Chromium only on the Ubuntu versions it supports (1.56: up to 24.04)
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web
