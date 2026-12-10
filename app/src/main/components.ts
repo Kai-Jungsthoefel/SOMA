@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -70,11 +69,11 @@ const same = (a: string, b: string) => { try { return fs.realpathSync(a).toLower
  * A .soma file was imported: ask whether it becomes a linked component, a copy, or a plain file in inputs/.
  * `inputs`: the user chose the plain file. `null`: canceled.
  */
-export async function insertModel(win: BrowserWindow | null, dir: string, file: string, ownZip: string | null): Promise<ComponentResult | 'inputs' | null> {
+export async function insertModel(dir: string, file: string, ownZip: string | null): Promise<ComponentResult | 'inputs' | null> {
   const folder = isModelFolder(file);
   const name = folder ? path.basename(file) : path.basename(file, path.extname(file));
   if ((ownZip && same(file, ownZip)) || same(file, dir)) return { ok: false, error: `${path.basename(file)} is this model itself, it cannot be inserted into itself.` };
-  const c = await choose(win, {
+  const c = await choose({
     title: 'Insert model',
     message: `Insert “${name}” into this model as a component?`,
     detail: `Linked: stays connected to the original ${folder ? 'folder' : 'file'}. When the original is saved with changes, SOMA shows it and you update with one click.\n`
@@ -90,7 +89,7 @@ export async function insertModel(win: BrowserWindow | null, dir: string, file: 
     const taken = new Set((await listComponents(dir)).map((x) => x.name.toLowerCase()));
     let i = 2;
     while (taken.has(`${name} ${i}`.toLowerCase())) i++;
-    const a = await choose(win, {
+    const a = await choose({
       title: 'Insert model',
       message: `This model has a component “${name}” already.`,
       detail: `Insert it a second time as “${name} ${i}”? To bring changes of the original into the existing one, use Update in the structure tree instead. To use it several times, the agent can place more instances of the existing one.`,
@@ -141,15 +140,15 @@ let updating: Promise<unknown> = Promise.resolve();
  * Updates linked components from their original (`name` null: all out of date). A component that was changed in this
  * model is only updated after asking (the changed copy goes into .soma/component-backups/).
  */
-export function updateComponents(win: BrowserWindow | null, dir: string, name: string | null): Promise<ComponentResult> {
+export function updateComponents(dir: string, name: string | null): Promise<ComponentResult> {
   // One update at a time: two at once (a double click, the note and the mark) would replace the same folder together.
   // The second one then finds nothing out of date any more
-  const run = updating.then(() => updateNow(win, dir, name));
+  const run = updating.then(() => updateNow(dir, name));
   updating = run.catch(() => undefined);
   return run;
 }
 
-async function updateNow(win: BrowserWindow | null, dir: string, name: string | null): Promise<ComponentResult> {
+async function updateNow(dir: string, name: string | null): Promise<ComponentResult> {
   const all = await listComponents(dir);
   const todo = name ? all.filter((c) => c.name === name) : all.filter((c) => c.state === 'outdated');
   if (!todo.length) return { ok: true, updated: [] };
@@ -157,7 +156,7 @@ async function updateNow(win: BrowserWindow | null, dir: string, name: string | 
   let force = false;
   if (changed.length) {
     const names = changed.map((c) => `“${c.name}”`).join(', ');
-    const a = await choose(win, {
+    const a = await choose({
       title: 'Update component',
       message: `${names} ${changed.length === 1 ? 'was' : 'were'} changed in this model. Update anyway?`,
       detail: 'The update replaces those changes with the original. The changed copy is kept in .soma/component-backups/.',
@@ -194,16 +193,16 @@ export async function componentSource(dir: string, name: string): Promise<{ path
  * The original of a component was not found (moved, another computer): the user picks it, the component is linked to
  * it again. Its files stay, the state then shows whether an update is due.
  */
-export async function relinkComponent(win: BrowserWindow | null, dir: string, name: string): Promise<ComponentResult> {
-  const file = await choosePath(win, 'open', '');
+export async function relinkComponent(dir: string, name: string): Promise<ComponentResult> {
+  const file = await choosePath('open', '');
   if (!file) return { ok: false, canceled: true };
   const r = await soma(dir, ['relink', name, file]);
   return r.ok ? { ok: true, component: r.data.component as ModelComponent } : { ok: false, error: r.error };
 }
 
 /** Turns a linked component into an independent copy, after asking. */
-export async function unlinkComponent(win: BrowserWindow | null, dir: string, name: string): Promise<ComponentResult> {
-  const a = await choose(win, {
+export async function unlinkComponent(dir: string, name: string): Promise<ComponentResult> {
+  const a = await choose({
     title: 'Unlink component',
     message: `Make “${name}” an independent copy?`,
     detail: 'It stays as it is, but no longer follows the original. You or the agent can then change it in this model.',

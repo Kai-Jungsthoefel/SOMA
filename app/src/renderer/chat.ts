@@ -1,6 +1,6 @@
 import { accountLabel, accountProvider, CHATGPT_PROVIDER, COPILOT_PROVIDER, EFFORT_LABEL, isEffort, RECOMMENDED_EFFORT, RECOMMENDED_MODEL, type AiAccount, type Effort } from '../shared/somaai';
 import type { AiEvent, AiExit, AiSignInPage, SomaApi } from '../shared/types';
-import { effortText, keyForm, searchMenu, showEffortMenu, showModelMenu, signInCode } from './aiparts';
+import { effortText, keyForm, pasteSignIn, searchMenu, showEffortMenu, showModelMenu, signInCode } from './aiparts';
 import { icon } from './icons';
 import { renderMarkdown } from './markdown';
 import { el, fmtWhen, menuItem, menus } from './ui';
@@ -575,6 +575,7 @@ export class SomaChat {
       el('p', { className: 'lead', textContent: lead }),
       page?.code ? signInCode(page.code, this.deps.toast) : null,
       el('div', { className: 'ai-wait' }, ico('spin', 16, 2.4), el('span', { textContent: 'Waiting for the browser …' })),
+      ...pasteSignIn(this.deps.api, this.signing?.provider ?? ''),
       el('div', { className: 'acts' }, cancel, again)));
     this.emitState();
   }

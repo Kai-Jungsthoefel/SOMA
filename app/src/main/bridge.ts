@@ -1,9 +1,9 @@
-import { app } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { userDataDir } from './paths';
+import { platform } from './platform';
 
 /**
  * Verbindung von `soma` im Terminal zur App (E58), etwa für `soma render`: ein HTTP-Dienst nur auf 127.0.0.1, mit einem
@@ -141,9 +141,12 @@ function sweepBridgeFiles(): void {
 /**
  * `launch.json`: how to start SOMA, for `soma mcp` when no window runs. Every start writes it, so it follows updates and
  * a moved installation. In development the app folder comes as the first argument, as for a new window (main.ts).
+ * A host that cannot be started that way (platform.ts) writes none.
  */
 function writeLaunchFile(): void {
-  const data = { exe: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()], version };
+  const launch = platform().launchCommand();
+  if (!launch) return;
+  const data = { ...launch, version };
   try {
     fs.mkdirSync(userDataDir(), { recursive: true });
     fs.writeFileSync(path.join(userDataDir(), 'launch.json'), JSON.stringify(data));
