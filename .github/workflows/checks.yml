@@ -58,6 +58,9 @@ jobs:
             web/package-lock.json
 
       - name: npm ci
+        # The web job builds with the esbuild of app/ but never starts Electron
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
         run: |
           npm ci --prefix ../app
           npm ci
