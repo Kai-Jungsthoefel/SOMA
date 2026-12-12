@@ -1,5 +1,8 @@
 # SOMA in the browser
 
+**Experimental.** The desktop app stays the main product. The web version becomes a regular feature once it has proven
+itself in practice; until then, expect rough edges and changes.
+
 The web version of SOMA. The browser tab is the window, a Node server is the main process. Both run the code of the
 desktop app in `app/` unchanged: the renderer (`app/src/renderer`), the main process (`app/src/main`) and the Python
 library `soma`. Only what Electron did is replaced. Projects are the same `.soma` models.
@@ -77,6 +80,16 @@ Claude Code are not part of the image; install them in the container (`npm insta
 `/home/node/.npm-global`, on the volume) or build an image of your own on top. The image listens on all addresses and
 asks for the token: `SOMA_WEB_AUTH=proxy` is only for a proxy in the same container or network namespace, with
 `SOMA_WEB_HOST=127.0.0.1` and `SOMA_WEB_ORIGINS` set.
+
+## Access and the token
+
+- **Plain HTTP.** The server has no TLS of its own. Anything beyond localhost belongs behind an HTTPS proxy (Coder does
+  that); otherwise the token and the cookie travel unencrypted. Behind a proxy that sends `X-Forwarded-Proto: https`
+  the cookie is marked `Secure`.
+- **The cookie does not expire.** The server accepts it as long as the token stays the same. It carries no expiry, so
+  the browser drops it when it ends its session (browsers that restore sessions keep it).
+- **Changing the token:** delete `<app data>/web-token` (a new one is made) or set `SOMA_WEB_TOKEN`, then restart the
+  server. Old links and cookies stop working, and every browser needs the new link once.
 
 ## Configuration (environment)
 
