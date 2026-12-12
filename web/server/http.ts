@@ -5,9 +5,11 @@ import path from 'node:path';
 
 /**
  * Who may use the server. The server runs code and shells for its user, so every request needs proof:
- * - `token`: the start URL carries `?token=…` once. The server answers with a cookie (HttpOnly, SameSite=Strict) and
+ * - `token`: the start URL carries `?token=…` once. The server answers with a cookie (HttpOnly, SameSite=Lax) and
  *   sends the browser on to the URL without the token, so it stays out of the history. The cookie is derived from the
- *   token (HMAC): a restart of the server keeps it valid, the token itself is never stored in the browser.
+ *   token (HMAC): a restart of the server keeps it valid, the token itself is never stored in the browser. Lax, not
+ *   Strict: a link to the server opened from another site (the Coder dashboard, a chat) must arrive with the cookie.
+ *   Uploads and the WebSocket check the origin of the request themselves.
  * - `proxy`: a proxy in front authenticates (Coder, an SSO gateway). Only with the server listening on localhost.
  */
 export type AuthMode = { kind: 'token'; token: string } | { kind: 'proxy' };
@@ -66,7 +68,7 @@ export function handleLogin(req: IncomingMessage, res: ServerResponse, url: URL,
   // Relative: a proxy may put the app below a prefix the server does not see
   const last = url.pathname.split('/').pop() ?? '';
   res.writeHead(303, {
-    'Set-Cookie': `${COOKIE}=${cookieValue(auth.token)}; HttpOnly; SameSite=Strict; Path=/${secure ? '; Secure' : ''}`,
+    'Set-Cookie': `${COOKIE}=${cookieValue(auth.token)}; HttpOnly; SameSite=Lax; Path=/${secure ? '; Secure' : ''}`,
     Location: `${last || './'}${url.search}`,
     'Cache-Control': 'no-store',
   }).end();
