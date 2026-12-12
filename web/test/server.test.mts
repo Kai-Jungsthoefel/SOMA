@@ -95,12 +95,18 @@ test('without the token no page; the token gives a cookie and a redirect without
   assert.equal(r.headers.get('location'), './');
   const set = r.headers.get('set-cookie') ?? '';
   assert.match(set, /HttpOnly/);
-  assert.match(set, /SameSite=Strict/);
+  assert.match(set, /SameSite=Lax/);
   assert.ok(!set.includes(TOKEN), 'the token itself is not the cookie');
   cookie = set.split(';')[0];
   const page = await fetch(base, { headers: { Cookie: cookie } });
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<script src="main.js">/);
+});
+
+test('the start line with the token reaches stdout, not soma.log (its tail goes into bug reports)', () => {
+  const log = fs.readFileSync(path.join(userData, 'logs', 'soma.log'), 'utf8');
+  assert.match(log, /\S/);
+  assert.ok(!log.includes(TOKEN), 'token in soma.log');
 });
 
 test('static files stay inside their folder', async () => {

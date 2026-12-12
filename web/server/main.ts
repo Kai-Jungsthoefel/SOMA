@@ -261,7 +261,9 @@ void (async () => {
   registerAll(ctl);
   server.listen(port, host, () => {
     const where = `http://${host.includes(':') ? `[${host}]` : host}:${port}/`;
-    console.log(`[web] SOMA ${SOMA_VERSION} on ${where}${auth.kind === 'token' ? `?token=${auth.token}` : ' (authentication by the proxy)'}`);
+    // Straight to stdout, not console.log: log.ts copies console output into soma.log, whose last lines go into
+    // "Copy system info" and from there into public bug reports. The token belongs only in the terminal or container log.
+    process.stdout.write(`[web] SOMA ${SOMA_VERSION} on ${where}${auth.kind === 'token' ? `?token=${auth.token}` : ' (authentication by the proxy)'}\n`);
   });
 })();
 
