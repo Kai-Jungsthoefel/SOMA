@@ -36,6 +36,8 @@ Details in `app/README.md`.
 - CLI: `soma build`, `component` (add, list, update, unlink, relink, remove), `export`, `fcstd`, `glb`, `serve` (measuring service, `measure.py`), `mcp` and `app` (external agents), `anim` (`anim.py`, `animrun.py`), `analyze` (`analysis.py`, FEM in `fem.py`, CalculiX via `ccx.py`, E84), `drawing` (`drawing.py`, `drawrun.py`, E76), `dxfview` (E80), `render` (via the app, opens the model headless when no window has it), `env` (`env.py`, `.soma/env` and `requirements.txt`, E67).
 - `python/scripts/`: `setup_env.ps1` (development environment from `python/requirements-base.txt`), `fetch_ccx.py` (CalculiX), `build_runtime.py` (standalone base environment for the installation packages).
 
+**`web/`** SOMA in the browser (`web/README.md`): a Node server hosts the main process of `app/` (platform port `web/server/platform.ts`, WebSocket instead of IPC), the page runs the renderer of `app/`. `server/` (`main.ts`, `tabs.ts` one tab with the session, `http.ts` token and cookie, `files.ts` uploads and downloads, `render.ts` render frames in the tab), `client/` (`transport.ts`, `webui.ts` connection and session, `files.ts` file dialogs, `renderframe.ts` + `render.ts` render frames and the render page), `shared/` (`codec.ts` binary messages, `protocol.ts`, `files.ts`), `test/` (unit, server and browser tests, also in CI on Linux, `harness-web.mjs`: the suites of `app/test/` against the web with `SOMA_TEST_TARGET=web`).
+
 **`design/`** UI drafts, local only (in `.gitignore`, in the Git history up to `v0.8.0`), open in a browser, arrow keys to page
 - `startseite-entwurf.html` (implemented): start page with Recent first, New model and Open next to the title, compact agents, update label next to the version.
 - `ui-entwurf-2.html` "Aufgeräumt" (E62): reference for layout, colors and texts. Image 6 is the parameter panel (E74).
@@ -62,6 +64,12 @@ node test/run-all.mjs smoke editor   # single suites in parallel, after npm run 
 npm run test:unit                    # without build, checks the version number among other things
 npm run help:shots                   # regenerate the images of the user guide
 npm run dist                         # installation package for this system, run build_runtime.py first (app/README.md)
+
+# web version (in web/, needs npm install in app/ too)
+npm install
+npm start                            # builds and starts the server, prints the address with the token
+npm test                             # builds, unit and server tests
+SOMA_TEST_TARGET=web node ../app/test/run-all.mjs   # the suites of the desktop app against the web (after npm run build)
 
 # soma directly
 "$LOCALAPPDATA/soma-dev/venv/Scripts/soma.exe" build --project <folder>
@@ -96,6 +104,7 @@ npm run dist                         # installation package for this system, run
 - After changes run `npm run typecheck` and `npm test`. Also run `node test/run-all.mjs animation fem` (after `npm run build`) when animations, analysis, FEM, the render window or their Python side change, and `npm run test:all` before a version bump. The npm scripts build first, `node test/*.mjs` without a build tests stale `dist/` files.
 - The suites start the real app. Windows stay invisible (`SOMA_HIDDEN=1`), otherwise they flash up for the user. Invisible windows do not repaint: for screenshots use `SMOKE_VISIBLE=offscreen`, for UI changes also `SMOKE_SHOTS=1`, and look at the images in `app/test/shots/`.
 - **User guide (E83):** when the interface changes, run `npm run help:shots`, look at the images in `app/resources/help/` and update `app/resources/skills/soma-app.md`. Crops and numbers are in `app/test/helpshots-spec.mjs`, the labels there and under the images must match.
+- Changes to the main process, `platform.ts` or the renderer can break the web version: `npm test` in `web/` (CI runs it on Linux).
 - Answer native dialogs via `app.answers([...])` (`src/main/dialogs.ts`).
 - Control via our own CDP client (`test/cdp.mjs`). puppeteer-core does not work with Electron 44 (`Input.dispatchMouseEvent` and `Page.captureScreenshot` hang in invisible windows).
 - Redirect long runs to a file instead of piping through `grep` (buffering hides hangs).
