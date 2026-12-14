@@ -593,6 +593,8 @@ try {
   check('Version in package.json hat die Form Major.minor.bugfix', /^\d+\.\d+\.\d+$/.test(appVersion), appVersion);
   check('soma trägt dieselbe Version (__init__.py, pyproject liest sie dort)', new RegExp(`^__version__ = "${appVersion.replace(/\./g, '\\.')}"`, 'm').test(pyInit)
     && /dynamic = \["version"\]/.test(pyproject) && /version = \{ attr = "soma.__version__" \}/.test(pyproject));
+  const webVersion = JSON.parse(fs.readFileSync(path.join(APP, '..', 'web', 'package.json'), 'utf8')).version;
+  check('The web version carries the same version (web/package.json)', webVersion === appVersion, webVersion);
   const vout = path.join(tmp, 'version.mjs');
   await build({ entryPoints: [path.join(APP, 'src', 'shared', 'version.ts')], outfile: vout, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent',
     define: { __SOMA_VERSION__: JSON.stringify('0.4.2') } });

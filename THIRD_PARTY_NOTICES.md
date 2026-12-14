@@ -84,6 +84,16 @@ no license file; its MIT license is in `resources/app/resources/somaai/LICENSE-p
 repository of pi-web-search has a license file, only "MIT" in package.json and its README; SOMA includes the MIT
 text with its author in `resources/app/resources/somaai/LICENSE-pi-web-search.txt`.
 
+## Web version
+
+The web version (`web/`, experimental) is not part of the installation packages. Whoever builds it, or the image from
+`web/Dockerfile`, and passes it on, passes on the packages of the desktop app above that its server and page bundle,
+and in addition:
+
+| Component | Version | License (SPDX) | Upstream | GPL-3.0+ compatible |
+|---|---|---|---|---|
+| ws, the WebSocket of the server, compiled into `web/dist/server.js` | 8.18.3 | MIT | https://github.com/websockets/ws | yes |
+
 ## Bundled Python runtime
 
 Python 3.12.15 from python-build-standalone (installed with uv), plus the packages from
