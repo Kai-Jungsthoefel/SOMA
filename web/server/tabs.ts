@@ -55,7 +55,14 @@ export class Tabs {
   readonly renders = new Set<Conn>();
   readonly large = new LargeFrames();
 
-  constructor(private readonly env: () => { testMode: boolean; startsHome: boolean }, private readonly events: TabEvents) {}
+  private readonly env: () => { testMode: boolean; startsHome: boolean };
+  private readonly events: TabEvents;
+
+  // Plain fields, no parameter properties: the unit tests load this file with Node's type stripping
+  constructor(env: () => { testMode: boolean; startsHome: boolean }, events: TabEvents) {
+    this.env = env;
+    this.events = events;
+  }
 
   /** Who has the session right now. */
   get active(): Conn | null { return this.main; }
@@ -134,8 +141,10 @@ export class Tabs {
       return;
     }
     const same = conn.page === this.mainPage;
-    // A page that lost its connection and comes back after another page took over: it was taken, it takes nothing back
-    if (resume && !same) { conn.send({ t: 'taken' }); conn.close(4004, 'Taken over'); return; }
+    // A page that lost its connection and comes back after another page took over: it was taken, it takes nothing back.
+    // Without any page since the start, the server restarted and no other tab has the session: the page gets a welcome
+    // without `resumed` below and reloads by itself (transport.ts), instead of hearing that another tab has SOMA.
+    if (resume && !same && this.mainPage !== null) { conn.send({ t: 'taken' }); conn.close(4004, 'Taken over'); return; }
     const resumed = same && resume && !this.overflow;
     const old = this.main;
     this.main = conn;
@@ -207,8 +216,20 @@ export class LargeFrames {
 }
 
 class ConnImpl implements Conn {
-  constructor(private readonly ws: WebSocket, readonly role: Role, readonly page: string, private readonly large: LargeFrames,
-    private readonly cut: () => void) {}
+  private readonly ws: WebSocket;
+  readonly role: Role;
+  readonly page: string;
+  private readonly large: LargeFrames;
+  private readonly cut: () => void;
+
+  constructor(ws: WebSocket, role: Role, page: string, large: LargeFrames, cut: () => void) {
+    this.ws = ws;
+    this.role = role;
+    this.page = page;
+    this.large = large;
+    this.cut = cut;
+  }
+
   send(msg: ServerMessage): void { this.raw(encode(msg)); }
   raw(frame: Uint8Array): void {
     if (this.ws.readyState !== this.ws.OPEN) return;
