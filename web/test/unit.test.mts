@@ -6,6 +6,17 @@ import type { IncomingMessage } from 'node:http';
 import { test } from 'node:test';
 import { decode, encode } from '../shared/codec.ts';
 import { authorized, sameOrigin } from '../server/http.ts';
+import { registerHooks } from 'node:module';
+import { PROTOCOL, type ServerMessage } from '../shared/protocol.ts';
+
+// The server's own files import each other without an extension (esbuild bundles them); Node needs `.ts` for them
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (/^\.\.?\//.test(spec) && !/\.[cm]?[jt]s$/.test(spec) && ctx.parentURL?.endsWith('.ts')) return next(`${spec}.ts`, ctx);
+    return next(spec, ctx);
+  },
+});
+const { Tabs } = await import('../server/tabs.ts');
 
 test('codec keeps what Electron IPC keeps: undefined, NaN, ArrayBuffer and typed arrays anywhere', () => {
   const glb = new Uint8Array([1, 2, 3, 250]).buffer;
@@ -82,4 +93,54 @@ test('codec: a frame read from a Node Buffer (as the server gets it) keeps exact
 test('codec: an object of the app with the marker key stays an object', () => {
   const v = { '__soma$': 'u', other: 1, nested: { '__soma$': 'b', i: 3 } };
   assert.deepEqual(decode(encode(v)), v);
+});
+
+/** A WebSocket as Tabs uses it, without a network: what the server sends lands in `sent`, `hello` plays the tab. */
+function fakeSocket() {
+  const handlers: Record<string, ((...a: unknown[]) => void)[]> = {};
+  const ws = {
+    OPEN: 1, readyState: 1, bufferedAmount: 0, closedWith: null as number | null,
+    sent: [] as ServerMessage[],
+    on(ev: string, fn: (...a: unknown[]) => void) { (handlers[ev] ??= []).push(fn); },
+    send(frame: Uint8Array) { ws.sent.push(decode(frame) as ServerMessage); },
+    close(code: number) { ws.closedWith = code; ws.readyState = 3; handlers.close?.forEach((f) => f()); },
+    terminate() { ws.close(1006); },
+    receive(msg: unknown) { handlers.message?.forEach((f) => f(Buffer.from(encode(msg)), true)); },
+    hello(page: string, resume: boolean) { ws.receive({ t: 'hello', protocol: PROTOCOL, role: 'main', page, resume }); },
+  };
+  return ws;
+}
+
+function tabsForTest() {
+  const log: string[] = [];
+  const tabs = new Tabs(() => ({ testMode: false, startsHome: false }), {
+    message() {}, newPage(c) { log.push(`new ${c.page}`); }, resumed(c) { log.push(`resumed ${c.page}`); }, gone(c) { log.push(`gone ${c.page}`); },
+  });
+  const connect = (page: string, resume: boolean) => {
+    const ws = fakeSocket();
+    tabs.accept(ws as never);
+    ws.hello(page, resume);
+    return ws;
+  };
+  return { tabs, log, connect };
+}
+
+test('Tabs: a page that comes back to a restarted server is welcomed as new, not told another tab has SOMA (#40)', () => {
+  const { log, connect } = tabsForTest();
+  const ws = connect('page-from-before-restart', true);
+  assert.deepEqual(ws.sent.map((m) => m.t), ['welcome'], 'no "taken"');
+  assert.equal((ws.sent[0] as Extract<ServerMessage, { t: 'welcome' }>).resumed, false, 'not resumed: the page reloads by itself');
+  assert.equal(ws.closedWith, null);
+  assert.deepEqual(log, ['new page-from-before-restart']);
+});
+
+test('Tabs: a page that comes back after another page took over is still told so', () => {
+  const { connect } = tabsForTest();
+  const a = connect('page-a', false);
+  const b = connect('page-b', false);
+  assert.ok(a.sent.some((m) => m.t === 'taken'));
+  const a2 = connect('page-a', true);
+  assert.deepEqual(a2.sent.map((m) => m.t), ['taken']);
+  assert.equal(a2.closedWith, 4004);
+  assert.equal(b.closedWith, null, 'page-b keeps the session');
 });
