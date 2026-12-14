@@ -1,7 +1,35 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, session, shell, systemPreferences, utilityProcess } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { RenderJob, RenderOutput } from '../shared/types';
 import type { Platform, RenderWindow, RenderWindowEvents, WorkerProcess } from './platform';
+
+/**
+ * The program that starts SOMA, or null to leave launch.json as an earlier start wrote it.
+ *
+ * An AppImage runs from a /tmp/.mount_* folder that gets a new name on every start and is removed when SOMA ends, so
+ * `process.execPath` there is gone once the app has closed: its runtime names the file itself in APPIMAGE and the
+ * mounted folder in APPDIR. Both are inherited by every child process, so SOMA started from another AppImage (an
+ * editor's terminal) sees that one's: APPIMAGE counts only when SOMA itself runs from APPDIR. The runtime takes APPDIR
+ * from TMPDIR as it is, execPath is resolved: compare the resolved paths.
+ */
+function launchExe(): string | null {
+  const { APPIMAGE: appImage, APPDIR: appDir } = process.env;
+  if (process.platform !== 'linux' || !app.isPackaged || !appImage || !appDir) return process.execPath;
+  let rel: string;
+  try {
+    rel = path.relative(fs.realpathSync(appDir), fs.realpathSync(process.execPath));
+  } catch {
+    return process.execPath; // another AppImage's APPDIR, no longer mounted
+  }
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return process.execPath;
+  // --appimage-extract-and-run (systems without libfuse2) unpacks to $TMPDIR/appimage_extracted_*, removed at the end
+  // as well. Started that way the runtime forks, so `soma` would wait for a process id that is not SOMA's: name the
+  // unpacked program as before, and once it is gone `soma` says so instead of waiting
+  if (path.basename(appDir).startsWith('appimage_extracted_')) return process.execPath;
+  // The AppImage file was moved or deleted while SOMA runs: its mount would be gone too once SOMA ends
+  return path.isAbsolute(appImage) && fs.existsSync(appImage) ? appImage : null;
+}
 
 /** The desktop host (platform.ts): Electron with one window. `getWin` is that window, null before it opens and after it closes. */
 export function electronPlatform(getWin: () => BrowserWindow | null): Platform {
@@ -12,7 +40,10 @@ export function electronPlatform(getWin: () => BrowserWindow | null): Platform {
     appRoot: () => app.getAppPath(),
     packagedResources: () => (app.isPackaged ? process.resourcesPath : null),
     // In development the app folder comes as the first argument
-    launchCommand: () => ({ exe: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] }),
+    launchCommand: () => {
+      const exe = launchExe();
+      return exe ? { exe, args: app.isPackaged ? [] : [app.getAppPath()] } : null;
+    },
     // The page goes before the window while it closes: late output (terminals, pi, builds) is dropped, not an error
     send: (channel, ...args) => { const wc = win()?.webContents; if (wc && !wc.isDestroyed()) wc.send(channel, ...args); },
     async showOpenDialog(o) {

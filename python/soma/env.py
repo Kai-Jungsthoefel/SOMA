@@ -79,6 +79,94 @@ def _mtime_ms(p):
         return None
 
 
+ASIDE = ".soma-old"  # suffix of a bin/python* link moved aside while the environment is linked again
+LOCK = ".soma-env.lock"
+
+
+def env_python(env):
+    return env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def _linked_elsewhere(env, project):
+    """Why SOMA must not change this environment, or None. .soma/env or its bin folder can be a link (one venv shared
+    by several models, a folder that came with .soma/env/bin -> ~/.local/bin): relinking bin/python* there would delete
+    links in a folder outside the model."""
+    for p in (env, env / "bin", env / "Scripts"):
+        if p.is_symlink():
+            return f"{p} is a link to another folder"
+    if os.path.lexists(env) and not _inside(env, project):
+        return f"{env} lies outside the model folder"
+    return None
+
+
+def _move_python_links(env):
+    """Move the links bin/python* aside, so that venv's upgrade links them to the current base. Returns the moved pairs
+    (link, aside) for _restore_python_links.
+
+    venv keeps a link that is already there, even one to a Python that is gone. The base moves when the app does: an
+    AppImage runs from a new /tmp/.mount_* folder on every start, which is removed when it ends. Only links are moved,
+    never files: an environment made with copies (a file system without links) keeps them, and venv's upgrade replaces
+    only the copy named like the base's executable."""
+    bindir = env / "bin"
+    if os.name == "nt" or not bindir.is_dir():
+        return []
+    moved = []
+    for p in sorted(bindir.glob("python*")):
+        if p.name.endswith(ASIDE) or not p.is_symlink():
+            continue
+        aside = p.with_name(p.name + ASIDE)
+        os.replace(p, aside)
+        moved.append((p, aside))
+    return moved
+
+
+def _restore_python_links(moved):
+    """The refresh failed: put the old links back, which may still work (the old base still exists)."""
+    for p, aside in moved:
+        try:
+            os.replace(aside, p)
+        except OSError:
+            pass
+
+
+def _drop_asides(env):
+    bindir = env / "bin"
+    for p in bindir.glob("python*" + ASIDE) if bindir.is_dir() else []:
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
+
+class _Locked:
+    """One `soma env` at a time per environment: the app, `soma mcp` (one thread per request) and a terminal can start it
+    together, and two refreshes moving the same links trip over each other. POSIX only; on Windows nothing is relinked."""
+
+    def __init__(self, env):
+        self.env, self.fd = env, None
+
+    def __enter__(self):
+        try:
+            import fcntl
+        except ImportError:
+            return self
+        try:
+            self.env.mkdir(parents=True, exist_ok=True)
+            self.fd = os.open(self.env / LOCK, os.O_RDWR | os.O_CREAT, 0o644)
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+        except OSError:
+            # Without a lock (a read-only folder, a file system without locks) it goes on as before
+            if self.fd is not None:
+                os.close(self.fd)
+            self.fd = None
+        return self
+
+    def __exit__(self, *exc):
+        if self.fd is not None:
+            os.close(self.fd)  # also releases the lock
+        return False
+
+
 def ensure(project):
     """Legt die Projektumgebung an oder bringt sie auf den Stand der Basis. Gibt ein Ergebnis-Dict zurueck, wirft nicht.
 
@@ -87,7 +175,20 @@ def ensure(project):
     env = env_dir(project)
     if _inside(sys.prefix, env):
         return dict(ok=False, error="soma env must run with the Python of the base environment, not from the project environment.")
-    version = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    why = _linked_elsewhere(env, Path(project).resolve())
+    if why:
+        return dict(ok=False, error=f"The project environment was not changed: {why}. SOMA keeps its own environment for "
+                                    "each model in .soma/env; remove the link and open the model again to get one.")
+    with _Locked(env):
+        return _ensure(env)
+
+
+def _ensure(env):
+    """Legt die Projektumgebung an oder bringt sie auf den Stand der Basis. Gibt ein Ergebnis-Dict zurueck, wirft nicht.
+
+    Gleiche Python-Version: Die Pakete bleiben (nur Verweise und Constraints werden neu geschrieben). Andere Version (neue
+    App): Die alten Pakete laufen dort nicht, die Umgebung wird geleert und die App installiert requirements.txt neu."""
+    version =f"{sys.version_info[0]}.{sys.version_info[1]}"
     old = {}
     try:
         old = json.loads((env / INFO).read_text(encoding="utf-8"))
@@ -95,12 +196,18 @@ def ensure(project):
         pass
     exists = (env / "pyvenv.cfg").is_file()
     cleared = exists and old.get("version") not in (None, version)
-    # Nur wenn noetig: Ein laufendes python.exe der Umgebung (Terminal) liesse sich nicht ersetzen
-    if not exists or cleared or old.get("base_python") != sys.executable:
+    # Nur wenn noetig: Ein laufendes python.exe der Umgebung (Terminal) liesse sich nicht ersetzen.
+    # A python that does not resolve counts too: up to 1.1 a moved base got a new soma-env.json but kept the old links
+    if not exists or cleared or old.get("base_python") != sys.executable or not env_python(env).exists():
+        moved = []
         try:
+            if exists and not cleared:
+                moved = _move_python_links(env)
             venv.EnvBuilder(with_pip=False, clear=cleared, upgrade=exists and not cleared, symlinks=os.name != "nt").create(str(env))
         except Exception as e:  # noqa: BLE001  (Rechte, volle Platte, fehlende venv-Dateien: melden)
+            _restore_python_links(moved)
             return dict(ok=False, error=f"The project environment could not be created: {type(e).__name__}: {e}")
+        _drop_asides(env)
 
     sp = env_site(env)
     bases = _base_sites()

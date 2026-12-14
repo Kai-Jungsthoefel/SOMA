@@ -16,7 +16,7 @@ export interface Platform {
   packagedResources(): string | null;
   /**
    * How to start the app again (launch.json for `soma mcp` when no window runs, bridge.ts). null where a host cannot be
-   * started that way (the web version).
+   * started that way (the web version), or not right now (an AppImage whose file was moved): launch.json stays as it was.
    */
   launchCommand(): { exe: string; args: string[] } | null;
   /** Message to the user interface (the window or the connected browser tab). Lost when nobody is there. */
