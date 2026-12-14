@@ -100,6 +100,29 @@ export function gitCmdDir(): string | null {
 }
 
 /**
+ * Variables the bundled Git needs in a terminal. On Linux and macOS its paths are compiled in relative to `/`, so a
+ * plain `git` finds neither its helpers (`git-remote-https`: push and fetch over HTTPS fail) nor its templates. dugite's
+ * setupEnvironment sets them for the app's own Git calls; the terminals get the same, so `git` there behaves like the
+ * app's. Left out: PREFIX, which dugite also sets on Linux, because Makefiles and install scripts in a shell read that
+ * name too. Windows needs nothing, MinGit finds its parts relative to itself (and setupEnvironment would change PATH).
+ * A variable that is already set stays as it is.
+ */
+export function gitTerminalEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  if (process.platform === 'win32') return {};
+  const keys = ['GIT_EXEC_PATH', 'GIT_TEMPLATE_DIR', 'GIT_CONFIG_SYSTEM', 'GIT_SSL_CAINFO'];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { env: git } = (require('dugite') as typeof import('dugite')).setupEnvironment({}, env);
+    const out: Record<string, string> = {};
+    for (const k of keys) {
+      const v = git[k];
+      if (v && !env[k]) out[k] = v;
+    }
+    return out;
+  } catch { return {}; }
+}
+
+/**
  * Ordner mit python und den Startprogrammen (soma, pip), kommen bei Terminals an den Anfang von PATH. In der venv der
  * Entwicklung liegt alles in einem Ordner, im eigenständigen Python unter Windows die Startprogramme in Scripts\.
  */
