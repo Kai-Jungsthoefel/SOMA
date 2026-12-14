@@ -275,6 +275,31 @@ test('save with "Download": the model comes to the browser, saving again downloa
   a.ws.close();
 });
 
+test('a message larger than 1 MB goes over HTTP: the WebSocket carries a note, the frame can be fetched once (#39)', async () => {
+  const a = await tab('page-large');
+  await a.next((m) => m.t === 'welcome');
+  await a.invoke('project:create');
+  const { dir } = await a.invoke('project:current') as { dir: string };
+  const data = new Uint8Array(3 * 1024 * 1024).map((_, i) => (i * 7) & 255);
+  fs.writeFileSync(path.join(dir, 'big.bin'), data);
+  a.ws.send(encode({ t: 'invoke', id: 999, ch: 'fs:readBinary', args: ['big.bin'] }));
+  const note = await a.next((m) => m.t === 'large' || (m.t === 'result' && m.id === 999)) as Extract<ServerMessage, { t: 'large' }>;
+  assert.equal(note.t, 'large', 'not the 3 MB result itself');
+  assert.ok(note.size > data.byteLength);
+  assert.equal((await fetch(new URL(`frame/${note.key}`, base))).status, 401, 'only with the cookie');
+  const r = await fetch(new URL(`frame/${note.key}`, base), { headers: { Cookie: cookie } });
+  assert.equal(r.status, 200);
+  const msg = decode(new Uint8Array(await r.arrayBuffer())) as Extract<ServerMessage, { t: 'result' }>;
+  assert.equal(msg.t, 'result');
+  assert.equal(msg.id, 999);
+  assert.ok(msg.ok);
+  assert.deepEqual(new Uint8Array(msg.value as ArrayBuffer), data);
+  assert.equal((await fetch(new URL(`frame/${note.key}`, base), { headers: { Cookie: cookie } })).status, 404, 'once');
+  // Small answers still come over the WebSocket
+  assert.ok(Array.isArray(await a.invoke('project:list')));
+  a.ws.close();
+});
+
 test('ChatGPT sign-in: the address the page ended at reaches pi (the callback cannot, on a server)', async () => {
   const a = await tab('page-signin');
   await a.next((m) => m.t === 'welcome');

@@ -209,6 +209,29 @@ test('a lost connection: the page says so, comes back by itself and gets what ha
   await p.close();
 });
 
+test('a large answer (the model, a big file) reaches the page in one piece and in order (#39)', async () => {
+  const p = await open();
+  const m = await model(p);
+  const data = new Uint8Array(5 * 1024 * 1024).map((_, i) => (i * 13) & 255);
+  fs.writeFileSync(path.join(m.dir, 'big.bin'), data);
+  const got = await p.evaluate(async () => {
+    // A large answer and a small one right after it: the small one must not overtake it
+    const order: string[] = [];
+    const big = window.soma.fs.readBinary('big.bin').then((b) => { order.push('big'); return b; });
+    const small = window.soma.fs.list().then(() => { order.push('small'); });
+    const b = new Uint8Array(await big);
+    await small;
+    let sum = 0;
+    for (let i = 0; i < b.length; i++) sum = (sum + b[i] * (i % 251)) % 1_000_000_007;
+    return { length: b.length, sum, order };
+  });
+  let sum = 0;
+  for (let i = 0; i < data.length; i++) sum = (sum + data[i] * (i % 251)) % 1_000_000_007;
+  assert.deepEqual(got, { length: data.length, sum, order: ['big', 'small'] });
+  assert.equal(await p.locator('.web-banner, .web-stop').count(), 0, 'the connection stayed');
+  await p.close();
+});
+
 test('a second tab takes over, the first one can take it back', async () => {
   const a = await open();
   await model(a);

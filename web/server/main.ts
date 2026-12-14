@@ -233,6 +233,9 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
   const dl = /^\/download\/([A-Za-z0-9_-]{10,64})$/.exec(route);
   if (dl) { void files.serveDownload(res, dl[1]); return; }
+  // A message too large for the WebSocket, fetched by the page (tabs.ts, LargeFrames)
+  const large = /^\/frame\/([A-Za-z0-9_-]{24})$/.exec(route);
+  if (large) { if (req.method === 'GET') tabs.large.serve(res, large[1]); else res.writeHead(405).end(); return; }
   serveStatic(res, PUBLIC_DIR, route, req.method === 'HEAD');
 });
 

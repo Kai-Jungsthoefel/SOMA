@@ -6,7 +6,7 @@
  * again with `resume` and gets what was sent meanwhile; if another page has the session by then, it gets `taken`. A new
  * page (first connection, reload, second tab) takes over the session; the tab that had it gets `taken`.
  */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export type Role = 'main' | 'render';
 
@@ -26,6 +26,11 @@ export type ServerMessage =
   | { t: 'request'; id: number; ch: string; args: unknown[] }
   /** Another tab took over the session, this one stops. */
   | { t: 'taken' }
+  /**
+   * A message too large for the WebSocket (LARGE_FRAME in tabs.ts): the page fetches it over HTTP (GET frame/<key>), its
+   * bytes are the frame that would have come here, and handles it in its place, before anything that came after it.
+   */
+  | { t: 'large'; key: string; size: number }
   /** The server does not accept this tab (wrong protocol version). */
   | { t: 'refused'; reason: string };
 
