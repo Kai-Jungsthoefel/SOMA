@@ -30,12 +30,9 @@ const until = async (what: string, fn: () => boolean | Promise<boolean>, ms = 30
   }
 };
 
-before(async () => {
-  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-web-browser-'));
-  filesRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-web-browser-files-'));
-  fs.mkdirSync(path.join(filesRoot, 'models'));
-  const port = await freePort();
-  base = `http://127.0.0.1:${port}/`;
+let port: number;
+/** Starts the server on `port` with the test's app data (again for the restart test) and waits until it listens. */
+async function startServer(): Promise<void> {
   server = spawn(process.execPath, [path.join(WEB, 'bin', 'soma-web.cjs')], {
     env: { ...process.env, SOMA_TEST: undefined, SOMA_WEB_PORT: String(port), SOMA_WEB_TOKEN: TOKEN, SOMA_USER_DATA: userData, SOMA_WEB_FILES: filesRoot },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -47,6 +44,15 @@ before(async () => {
     server.stdout!.on('data', on);
     server.stderr!.on('data', on);
   });
+}
+
+before(async () => {
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-web-browser-'));
+  filesRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-web-browser-files-'));
+  fs.mkdirSync(path.join(filesRoot, 'models'));
+  port = await freePort();
+  base = `http://127.0.0.1:${port}/`;
+  await startServer();
   browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   context = await browser.newContext({ viewport: { width: 1600, height: 950 }, acceptDownloads: true });
   // The cookie for all pages of the context
@@ -263,4 +269,20 @@ test('closing the tab asks only with text not yet saved in the editor', async ()
   await p.keyboard.type('# not saved yet\n');
   await p.close({ runBeforeUnload: true });
   await until('beforeunload dialog', () => asked === 1, 5000);
+});
+
+// Last: it restarts the server
+test('after a server restart the open page reloads by itself, it does not say another tab has SOMA (#40)', async () => {
+  const p = await open();
+  await model(p);
+  await p.evaluate(() => { (window as unknown as { __mark: number }).__mark = 1; });
+  const old = server;
+  await new Promise<void>((r) => { old.once('exit', () => r()); old.kill('SIGTERM'); });
+  await p.locator('.web-banner').getByText('Reconnecting').waitFor();
+  await startServer();
+  await until('the page reloaded', async () => p.evaluate(() => !(window as unknown as { __mark?: number }).__mark).catch(() => false), 30_000);
+  await p.waitForFunction(() => !!window.soma && !document.getElementById('boot'), null, { timeout: 30_000 });
+  assert.equal(await p.locator('.web-stop').count(), 0, 'no "SOMA is open in another tab"');
+  await model(p);
+  await p.close();
 });
