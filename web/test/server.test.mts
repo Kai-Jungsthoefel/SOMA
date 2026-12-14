@@ -57,7 +57,7 @@ after(() => {
 });
 
 /** A tab: the WebSocket after hello, with a queue of the messages from the server. */
-async function tab(page: string, opts: { origin?: string; cookie?: string; resume?: boolean } = {}) {
+async function tab(page: string, opts: { origin?: string; cookie?: string; resume?: boolean; last?: number } = {}) {
   const ws = new WebSocket(new URL('ws', base).href.replace('http', 'ws'), {
     headers: { Origin: opts.origin ?? base.slice(0, -1), ...(opts.cookie ?? cookie ? { Cookie: opts.cookie ?? cookie } : {}) },
   });
@@ -66,7 +66,7 @@ async function tab(page: string, opts: { origin?: string; cookie?: string; resum
   ws.on('message', (d) => { inbox.push(decode(d as Buffer) as ServerMessage); waiters.splice(0).forEach((w) => w()); });
   const closed = new Promise<number>((r) => ws.on('close', (code) => r(code)));
   await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
-  ws.send(encode({ t: 'hello', protocol: PROTOCOL, role: 'main', page, resume: opts.resume ?? false }));
+  ws.send(encode({ t: 'hello', protocol: PROTOCOL, role: 'main', page, resume: opts.resume ?? false, last: opts.last ?? 0 }));
   const next = async (pred: (m: ServerMessage) => boolean, ms = 15_000): Promise<ServerMessage> => {
     const t0 = Date.now();
     for (;;) {

@@ -33,17 +33,23 @@ const until = async (what: string, fn: () => boolean | Promise<boolean>, ms = 30
 let port: number;
 /** Starts the server on `port` with the test's app data (again for the restart test) and waits until it listens. */
 async function startServer(): Promise<void> {
-  server = spawn(process.execPath, [path.join(WEB, 'bin', 'soma-web.cjs')], {
-    env: { ...process.env, SOMA_TEST: undefined, SOMA_WEB_PORT: String(port), SOMA_WEB_TOKEN: TOKEN, SOMA_USER_DATA: userData, SOMA_WEB_FILES: filesRoot },
+  server = await spawnServer(port, userData);
+}
+
+/** A server on `at` with the app data `ud`, listening. The same token, so the context's cookie fits any of them. */
+async function spawnServer(at: number, ud: string, env: Record<string, string> = {}): Promise<ChildProcess> {
+  const child = spawn(process.execPath, [path.join(WEB, 'bin', 'soma-web.cjs')], {
+    env: { ...process.env, SOMA_TEST: undefined, SOMA_WEB_PORT: String(at), SOMA_WEB_TOKEN: TOKEN, SOMA_USER_DATA: ud, SOMA_WEB_FILES: filesRoot, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Server did not start: ${log}`)), 30_000);
     const on = (d: Buffer) => { log += d; if (log.includes('[web] SOMA')) { clearTimeout(timer); resolve(); } };
-    server.stdout!.on('data', on);
-    server.stderr!.on('data', on);
+    child.stdout!.on('data', on);
+    child.stderr!.on('data', on);
   });
+  return child;
 }
 
 before(async () => {
@@ -236,6 +242,52 @@ test('a large answer (the model, a big file) reaches the page in one piece and i
   assert.deepEqual(got, { length: data.length, sum, order: ['big', 'small'] });
   assert.equal(await p.locator('.web-banner, .web-stop').count(), 0, 'the connection stayed');
   await p.close();
+});
+
+test('a connection that goes silent without closing: both sides notice, the page comes back and gets what it missed (#38)', async () => {
+  // A server of its own that pings every second, so the test does not wait the 20 s of the real interval
+  const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-web-browser-hb-'));
+  const at = await freePort();
+  const hb = await spawnServer(at, ud, { SOMA_WEB_PING_MS: '1000' });
+  const url = `http://127.0.0.1:${at}/`;
+  const p = await context.newPage();
+  try {
+    // Each WebSocket goes through here. "Silent" drops everything both ways and closes nothing: a half-open connection,
+    // as after a laptop slept or a proxy dropped it without telling anyone
+    let silent = false;
+    let connections = 0;
+    await p.routeWebSocket(/\/ws$/, (ws) => {
+      connections++;
+      const srv = ws.connectToServer();
+      ws.onMessage((m) => { if (!silent) srv.send(m); });
+      srv.onMessage((m) => { if (!silent) ws.send(m); });
+    });
+    await p.goto(url);
+    await p.waitForFunction(() => !!window.soma && !document.getElementById('boot'));
+    const m = await model(p);
+    await p.evaluate(() => {
+      const w = window as unknown as { __changes: number; __mark: number };
+      w.__changes = 0;
+      w.__mark = 1;
+      window.soma.fs.onChanged(() => { w.__changes++; });
+    });
+    const dead = connections;
+    silent = true;
+    // While it is silent: a file changes. The server sends the event into the dead connection
+    fs.writeFileSync(path.join(m.dir, 'meanwhile.md'), 'x');
+    await p.locator('.web-banner').getByText('Reconnecting').waitFor({ timeout: 15_000 });
+    // Only now let traffic through again. The page may already have opened its next connection while it was silent:
+    // that one goes live now, the dead one has stopped listening
+    silent = false;
+    await p.locator('.web-banner').waitFor({ state: 'detached', timeout: 20_000 });
+    assert.ok(connections > dead, 'a new connection');
+    await until('the missed change arrives', async () => (await p.evaluate(() => (window as unknown as { __changes: number }).__changes)) > 0, 10_000);
+    assert.equal(await p.evaluate(() => (window as unknown as { __mark: number }).__mark), 1, 'the same page, not reloaded');
+  } finally {
+    await p.close();
+    hb.kill('SIGKILL');
+    fs.rmSync(ud, { recursive: true, force: true });
+  }
 });
 
 test('a second tab takes over, the first one can take it back', async () => {
