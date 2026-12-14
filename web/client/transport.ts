@@ -30,6 +30,12 @@ export class WsTransport implements Transport {
   private stopped = false;
   private retry = 0;
   private welcomed: ((env: ServerEnv) => void) | null = null;
+  /**
+   * Messages are handled in the order they came. A large one (`large`) is fetched over HTTP first; what came after it
+   * waits here until it is in, as it would have waited behind it on the WebSocket.
+   */
+  private inbox: Promise<void> = Promise.resolve();
+  private fetching = 0;
 
   /** `page`: the name the server gave this page (a render frame); a main page makes up its own. */
   constructor(private readonly role: Role, private readonly events: TransportEvents, page?: string) {
@@ -81,7 +87,13 @@ export class WsTransport implements Transport {
     ws.onmessage = (e) => {
       let msg: ServerMessage;
       try { msg = decode(e.data as ArrayBuffer) as ServerMessage; } catch (err) { console.error('[soma] bad message from the server', err); return; }
-      this.receive(msg);
+      if (msg.t !== 'large' && !this.fetching) { this.receive(msg); return; }
+      if (msg.t === 'large') this.fetching++;
+      const m = msg;
+      this.inbox = this.inbox.then(async () => {
+        if (m.t !== 'large') { this.receive(m); return; }
+        try { const big = await this.fetchLarge(m.key); if (big) this.receive(big); } finally { this.fetching--; }
+      });
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -122,7 +134,28 @@ export class WsTransport implements Transport {
       case 'request': void this.answer(msg.id, msg.ch, msg.args); return;
       case 'taken': this.stop(); this.events.stopped('taken'); return;
       case 'refused': this.stop(); this.events.stopped('refused', msg.reason); return;
+      case 'large': return; // handled in onmessage
     }
+  }
+
+  /**
+   * A message the server kept because it is too large for the WebSocket. Tried again a few times; if it cannot be had,
+   * the page no longer knows what the server sent and only a reload shows the right state.
+   */
+  private async fetchLarge(key: string): Promise<ServerMessage | null> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await fetch(new URL(`frame/${key}`, location.href), { cache: 'no-store' });
+        if (res.ok) return decode(await res.arrayBuffer()) as ServerMessage;
+        // 404: gone on the server (restarted, kept too long): trying again does not help
+        if (res.status === 404) attempt = 3;
+      } catch { /* network: again */ }
+      if (attempt >= 3 || this.stopped) break;
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+    }
+    console.error('[soma] a large message from the server could not be fetched, reloading');
+    if (!this.stopped && this.role === 'main') { this.stop(); location.reload(); }
+    return null;
   }
 
   private async answer(id: number, ch: string, args: unknown[]): Promise<void> {

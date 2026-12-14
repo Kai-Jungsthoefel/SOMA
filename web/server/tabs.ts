@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
 import type { WebSocket } from 'ws';
 import { decode, encode } from '../shared/codec';
 import { PROTOCOL, validClientMessage, type ClientMessage, type Role, type ServerMessage } from '../shared/protocol';
@@ -6,6 +8,16 @@ import { PROTOCOL, validClientMessage, type ClientMessage, type Role, type Serve
 const MAX_WAITING = 32 * 1024 * 1024;
 /** Sent but not yet taken by a slow tab, at most this many bytes. More: the connection is cut, the page reconnects. */
 const MAX_UNSENT = 64 * 1024 * 1024;
+/**
+ * A frame larger than this does not go over the WebSocket: the server keeps it, the WebSocket carries a note, and the
+ * page fetches it (GET frame/<key>, LargeFrames). One large frame (the model's GLB, a render job) would otherwise fill
+ * the send buffer, and anything sent while it is still going out would cut the connection (MAX_UNSENT, issue #39).
+ */
+export const LARGE_FRAME = 1024 * 1024;
+/** A large frame its page did not fetch (a closed tab) is dropped after this time. */
+const LARGE_KEEP_MS = 10 * 60_000;
+/** Large frames kept at most, in bytes; more drops the oldest. */
+const LARGE_MAX_BYTES = 1024 * 1024 * 1024;
 /** A request to the browser (clipboard, link) that gets no answer fails after this time. Dialogs wait for the user. */
 const REQUEST_MS = 15_000;
 
@@ -41,6 +53,7 @@ export class Tabs {
   private nextRequest = 1;
   private requests = new Map<number, { conn: ConnImpl; resolve: (v: unknown) => void; reject: (e: Error) => void; timer?: NodeJS.Timeout }>();
   readonly renders = new Set<Conn>();
+  readonly large = new LargeFrames();
 
   private readonly env: () => { testMode: boolean; startsHome: boolean };
   private readonly events: TabEvents;
@@ -99,7 +112,7 @@ export class Tabs {
           return;
         }
         // Cut for being too slow: what it lost cannot be sent again, the page has to load anew
-        conn = new ConnImpl(ws, msg.role, msg.page, () => { if (conn === this.main) this.overflow = true; });
+        conn = new ConnImpl(ws, msg.role, msg.page, this.large, () => { if (conn === this.main) this.overflow = true; });
         this.open(conn, msg.resume);
         return;
       }
@@ -164,22 +177,63 @@ export class Tabs {
   }
 }
 
+/** Large frames waiting for their page to fetch them over HTTP (LARGE_FRAME). The key is unguessable and works once. */
+export class LargeFrames {
+  private frames = new Map<string, { frame: Uint8Array; timer: NodeJS.Timeout }>();
+  private bytes = 0;
+
+  /** Keeps a frame, returns the key the page fetches it with. */
+  put(frame: Uint8Array): string {
+    const key = randomBytes(18).toString('base64url');
+    const timer = setTimeout(() => this.drop(key), LARGE_KEEP_MS);
+    timer.unref();
+    this.frames.set(key, { frame, timer });
+    this.bytes += frame.byteLength;
+    // Pages that never fetch theirs must not fill the server's memory: the oldest go first, never the new one
+    for (const k of this.frames.keys()) {
+      if (this.bytes <= LARGE_MAX_BYTES || k === key) break;
+      this.drop(k);
+    }
+    return key;
+  }
+
+  /** GET frame/<key>: the frame as it would have gone over the WebSocket. Gone once it has been sent. */
+  serve(res: ServerResponse, key: string): void {
+    const f = this.frames.get(key);
+    if (!f) { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('No such frame.'); return; }
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': f.frame.byteLength, 'Cache-Control': 'no-store' });
+    res.on('finish', () => this.drop(key));
+    res.end(f.frame);
+  }
+
+  private drop(key: string): void {
+    const f = this.frames.get(key);
+    if (!f) return;
+    clearTimeout(f.timer);
+    this.frames.delete(key);
+    this.bytes -= f.frame.byteLength;
+  }
+}
+
 class ConnImpl implements Conn {
   private readonly ws: WebSocket;
   readonly role: Role;
   readonly page: string;
+  private readonly large: LargeFrames;
   private readonly cut: () => void;
 
-  constructor(ws: WebSocket, role: Role, page: string, cut: () => void) {
+  constructor(ws: WebSocket, role: Role, page: string, large: LargeFrames, cut: () => void) {
     this.ws = ws;
     this.role = role;
     this.page = page;
+    this.large = large;
     this.cut = cut;
   }
 
   send(msg: ServerMessage): void { this.raw(encode(msg)); }
   raw(frame: Uint8Array): void {
     if (this.ws.readyState !== this.ws.OPEN) return;
+    if (frame.byteLength > LARGE_FRAME) frame = encode({ t: 'large', key: this.large.put(frame), size: frame.byteLength } satisfies ServerMessage);
     // A tab that does not keep up (stalled, very slow line) must not fill the server's memory: cut it, it reconnects
     if (this.ws.bufferedAmount > MAX_UNSENT) { this.cut(); this.ws.terminate(); return; }
     this.ws.send(frame);
