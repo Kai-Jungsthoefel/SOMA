@@ -8,7 +8,6 @@ the version is bumped.
 
 ### Added
 
-- Open the workspace directory: a folder button left of Import opens it in the file manager, the folder icon at the top of the Files panel now opens the workspace directory (before, it selected the model file), the model menu has "Show workspace directory" next to the entry that still shows the `.soma` file, and every card under Recent has an icon next to the bin that opens that model's workspace directory.
 - Make a copy of a model: "Make a copy …" in the model menu (Ctrl Shift S) asks for the name of the copy (`<name> copy.soma` next to the original suggested) and opens it as a new model, with everything the model has now, changes not saved yet included, and a history of its own. The original stays as it is, its file and its history too. Any version in the timeline can be copied too: "Make a copy" next to Restore, or "Make a copy of this version …" in the model menu while the version is shown.
 
 ### Changed
@@ -18,6 +17,7 @@ the version is bumped.
 
 ### Fixed
 
+- Files panel: the folder button at the top opens the working folder, which the panel shows. Before, it showed the model's `.soma` file once the model was saved.
 - External agents: a render that takes longer than 15 minutes (a long video) in a SOMA without a window (headless) is no longer cut off. The window counted the render as no work and ended itself as unused.
 - Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).
 

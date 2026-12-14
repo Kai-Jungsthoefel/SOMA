@@ -515,8 +515,6 @@ export interface SomaApi {
     /** Neues Modell aus der Vorlage. `tutorial` (E94): dieselbe Vorlage unter dem Namen „Tutorial“. */
     create(kind?: 'tutorial'): Promise<ProjectInfo>;
     list(): Promise<ProjectListEntry[]>;
-    /** Opens the workspace directory of a model from the start page in the file manager. */
-    revealEntry(id: string): Promise<{ ok: boolean; error?: string }>;
     /** null: the user canceled the comparison with the model file. */
     open(id: string): Promise<ProjectInfo | null>;
     /** A .soma file given by the system (double-click, "Open with"), see onOpenFile. */
@@ -550,9 +548,8 @@ export interface SomaApi {
     /** Das Modell als reines CadQuery-Skript (E100): eine .py, mit parts/ ein Ordner. */
     exportCadQuery(): Promise<ExportResult>;
     onSaveState(cb: (s: SaveState) => void): void;
-    /** Zeigt die Modelldatei im Dateimanager (noch nicht gespeichert: den Arbeitsordner). */
-    /** The model file in the file manager, or with `workspace` the workspace directory (model.py, inputs/, exports/). */
-    reveal(workspace?: boolean): Promise<void>;
+    /** Shows the model file in the file manager (not saved yet: the working folder). With `workingFolder` always the working folder. */
+    reveal(workingFolder?: boolean): Promise<void>;
     /** Pfad des Arbeitsordners in die Zwischenablage, für Agenten-Apps außerhalb der App (Claude Desktop, Codex-App). */
     copyPath(): Promise<FileOpResult>;
     /** Vorschaubild des offenen Modells für die Startseite (JPEG als Data-URL). */

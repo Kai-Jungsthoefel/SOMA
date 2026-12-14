@@ -476,12 +476,14 @@ export class ProjectController {
     return { zipPath: app.zipPath ?? null, savedHead: app.savedHead ?? null, head: st.head, dirtyFiles: st.changed, unsaved, hasRepo, savedAt: app.zipPath ? app.savedAt ?? null : null };
   }
 
-  /** Modelldatei im Dateimanager zeigen. Noch nicht gespeichert (oder Datei verschwunden): den Arbeitsordner öffnen. */
-  async reveal(workspace = false): Promise<void> {
+  /**
+   * Show the model file in the file manager. Not saved yet (or the file is gone): open the working folder.
+   * With `workingFolder` always the working folder: the Files panel shows it, not the model file.
+   */
+  async reveal(workingFolder = false): Promise<void> {
     const s = this.need();
     const zip = getAppState(s.id).zipPath;
-    if (workspace) await platform().openPath(s.dir);
-    else if (zip && fs.existsSync(zip)) platform().showItemInFolder(zip);
+    if (!workingFolder && zip && fs.existsSync(zip)) platform().showItemInFolder(zip);
     else await platform().openPath(s.dir);
   }
 
@@ -1521,15 +1523,6 @@ ${t}`, buttons: ['Replace', 'Cancel'],
       if (r.cancelled || r.error) return false;
     } else await editor.discard();
     return true;
-  }
-
-  /** The workspace directory of a model from the start page (a folder of the user's in folder mode) in the file manager. */
-  async revealEntry(id: string): Promise<{ ok: boolean; error?: string }> {
-    if (!isProjectId(id)) return { ok: false, error: 'This model no longer exists on this computer.' };
-    const dir = projectDir(id);
-    if (!fs.existsSync(dir)) return { ok: false, error: isFolderProject(id) ? `The folder is missing: ${dir}` : 'This model no longer exists on this computer.' };
-    const err = await platform().openPath(dir);
-    return err ? { ok: false, error: err } : { ok: true };
   }
 
   /**
