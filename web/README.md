@@ -24,6 +24,9 @@ library `soma`. Only what Electron did is replaced. Projects are the same `.soma
   The open model, running builds and terminals stay on the server when the tab closes or reloads.
 - **Large messages over HTTP.** A message over 1 MB (the model's GLB, a render job) does not go over the WebSocket: the
   page fetches it and handles it in its place, so one large send cannot block or cut the connection.
+- **Heartbeat.** The server pings each tab every 20 s, and both sides drop a connection that stays silent: one that went
+  half-open (a laptop that slept, a changed network) is noticed within a minute. Events to the page are numbered and kept
+  until the page confirms them, so a page that reconnects gets what it missed, also what went into the dead connection.
 - **Images and videos (`soma render`) are rendered in the user's tab**, with its GPU, not on the server: a hidden frame
   with the render page of the desktop app. Without an open tab `soma render` says so. A tab in the background may be
   slowed down by the browser; a long video is best made with the tab in front. Videos are H.264 where the browser can
@@ -105,6 +108,7 @@ asks for the token: `SOMA_WEB_AUTH=proxy` is only for a proxy in the same contai
 | `SOMA_WEB_ORIGINS` | | Further origins allowed for the WebSocket, comma separated |
 | `SOMA_WEB_FILES` | home folder | Folder on the server the file dialogs show (open, save, open folder); nothing outside it, links included |
 | `SOMA_USER_DATA` | `~/.soma-web` | App data: models, settings, logs |
+| `SOMA_WEB_PING_MS` | `20000` | How often the server pings each tab (tests make it short) |
 | `SOMA_PYTHON` | `python3` in `PATH` | Python with `soma` and CadQuery (as for the desktop app) |
 
 ## Structure

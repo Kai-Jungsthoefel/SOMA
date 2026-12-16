@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { decode, encode } from '../shared/codec.ts';
 import { authorized, sameOrigin } from '../server/http.ts';
 import { registerHooks } from 'node:module';
@@ -106,7 +106,9 @@ function fakeSocket() {
     close(code: number) { ws.closedWith = code; ws.readyState = 3; handlers.close?.forEach((f) => f()); },
     terminate() { ws.close(1006); },
     receive(msg: unknown) { handlers.message?.forEach((f) => f(Buffer.from(encode(msg)), true)); },
-    hello(page: string, resume: boolean) { ws.receive({ t: 'hello', protocol: PROTOCOL, role: 'main', page, resume }); },
+    hello(page: string, resume: boolean, last = 0) { ws.receive({ t: 'hello', protocol: PROTOCOL, role: 'main', page, resume, last }); },
+    pong(last: number) { ws.receive({ t: 'pong', last }); },
+    events() { return ws.sent.filter((m) => m.t === 'event') as Extract<ServerMessage, { t: 'event' }>[]; },
   };
   return ws;
 }
@@ -115,11 +117,11 @@ function tabsForTest() {
   const log: string[] = [];
   const tabs = new Tabs(() => ({ testMode: false, startsHome: false }), {
     message() {}, newPage(c) { log.push(`new ${c.page}`); }, resumed(c) { log.push(`resumed ${c.page}`); }, gone(c) { log.push(`gone ${c.page}`); },
-  });
-  const connect = (page: string, resume: boolean) => {
+  }, { pingMs: 1000 });
+  const connect = (page: string, resume: boolean, last = 0) => {
     const ws = fakeSocket();
     tabs.accept(ws as never);
-    ws.hello(page, resume);
+    ws.hello(page, resume, last);
     return ws;
   };
   return { tabs, log, connect };
@@ -143,4 +145,62 @@ test('Tabs: a page that comes back after another page took over is still told so
   assert.deepEqual(a2.sent.map((m) => m.t), ['taken']);
   assert.equal(a2.closedWith, 4004);
   assert.equal(b.closedWith, null, 'page-b keeps the session');
+});
+
+test('Tabs: events are numbered; a page that comes back gets what it missed, also what went into the dead connection (#38)', () => {
+  const { tabs, log, connect } = tabsForTest();
+  const a = connect('page-a', false);
+  tabs.emit('one', []);
+  tabs.emit('two', []);
+  assert.deepEqual(a.events().map((e) => [e.ch, e.seq]), [['one', 1], ['two', 2]]);
+  a.pong(1);
+  // The connection is dead, but the server does not know yet: this event goes nowhere
+  tabs.emit('three', []);
+  a.close(1006);
+  tabs.emit('four', []);
+  // The page had handled "one" and "two"
+  const a2 = connect('page-a', true, 2);
+  const w = a2.sent[0] as Extract<ServerMessage, { t: 'welcome' }>;
+  assert.equal(w.t, 'welcome');
+  assert.equal(w.resumed, true);
+  assert.equal(w.ping, 1000);
+  assert.deepEqual(a2.events().map((e) => [e.ch, e.seq]), [['three', 3], ['four', 4]]);
+  assert.deepEqual(log, ['new page-a', 'gone page-a', 'resumed page-a']);
+});
+
+test('Tabs: a page that missed events the server no longer has loads anew', () => {
+  const { tabs, connect } = tabsForTest();
+  const a = connect('page-a', false);
+  a.close(1006);
+  // More than the server keeps for a page (32 MB): the first ones are dropped
+  const big = new Uint8Array(9 * 1024 * 1024);
+  for (let i = 0; i < 5; i++) tabs.emit('big', [big]);
+  const a2 = connect('page-a', true, 0);
+  assert.equal((a2.sent[0] as Extract<ServerMessage, { t: 'welcome' }>).resumed, false);
+  assert.equal(a2.events().length, 0, 'nothing old is sent to a page that reloads');
+});
+
+test('Tabs heartbeat: a tab that answers stays, a silent one is cut, a busy line is given time (#38)', () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  try {
+    // Each case on its own server: a new page would take the session from the others
+    const answers = tabsForTest().connect('page-a', false);
+    const busy = tabsForTest().connect('page-b', false);
+    const silent = tabsForTest().connect('page-c', false);
+    busy.bufferedAmount = 5_000_000;
+    mock.timers.tick(1000);
+    assert.equal(silent.closedWith, null, 'one ping without an answer yet');
+    for (let i = 0; i < 4; i++) {
+      answers.pong(0);
+      busy.bufferedAmount -= 500_000;
+      mock.timers.tick(1000);
+    }
+    assert.ok(answers.sent.filter((m) => m.t === 'ping').length >= 4, 'pinged');
+    assert.equal(answers.closedWith, null, 'answered: stays');
+    assert.equal(busy.closedWith, null, 'silent, but still taking data: stays');
+    assert.equal(silent.closedWith, 1006, 'no answer to the ping: cut');
+    // The busy one stops taking data too: cut
+    mock.timers.tick(1000);
+    assert.equal(busy.closedWith, 1006);
+  } finally { mock.timers.reset(); }
 });

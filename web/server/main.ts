@@ -118,7 +118,13 @@ const tabs = new Tabs(() => ({ testMode, startsHome: !testMode ? !ctl?.session :
   newPage() { dropDialogs(); dialogPage = null; },
   resumed(conn) { if (conn.page === dialogPage) hostDialogs(conn); },
   gone(conn) { if (conn.role === 'main') dropDialogs(); else renderGone(conn); },
-});
+}, { pingMs: pingMs() });
+
+/** SOMA_WEB_PING_MS: how often the server pings each tab (tabs.ts, PING_MS). Tests make it short. */
+function pingMs(): number | undefined {
+  const v = Number(env.SOMA_WEB_PING_MS);
+  return Number.isFinite(v) && v >= 200 ? v : undefined;
+}
 
 const files = new Files(userData, (url, name) => tabs.request('web:download', [url, name]));
 const renderFrames = new RenderFrames(tabs);

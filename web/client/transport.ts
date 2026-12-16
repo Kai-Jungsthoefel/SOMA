@@ -36,6 +36,12 @@ export class WsTransport implements Transport {
    */
   private inbox: Promise<void> = Promise.resolve();
   private fetching = 0;
+  /** Number of the last event handled (event.seq): goes to the server with each pong and when resuming (hello). */
+  private lastSeq = 0;
+  /** When the server was last heard, and how often it pings (welcome): silence for 2.5 times that means it is gone. */
+  private heardAt = 0;
+  private pingMs = 20_000;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
 
   /** `page`: the name the server gave this page (a render frame); a main page makes up its own. */
   constructor(private readonly role: Role, private readonly events: TransportEvents, page?: string) {
@@ -83,10 +89,17 @@ export class WsTransport implements Transport {
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
     const resume = this.opened;
-    ws.onopen = () => { this.opened = true; ws.send(encode({ t: 'hello', protocol: PROTOCOL, role: this.role, page: this.page, resume } satisfies ClientMessage)); };
+    ws.onopen = () => {
+      this.opened = true;
+      this.heardAt = Date.now();
+      ws.send(encode({ t: 'hello', protocol: PROTOCOL, role: this.role, page: this.page, resume, last: this.lastSeq } satisfies ClientMessage));
+    };
     ws.onmessage = (e) => {
+      this.heardAt = Date.now();
       let msg: ServerMessage;
       try { msg = decode(e.data as ArrayBuffer) as ServerMessage; } catch (err) { console.error('[soma] bad message from the server', err); return; }
+      // At once, not behind a large message being fetched: the server only needs to know the page is there
+      if (msg.t === 'ping') { if (ws.readyState === WebSocket.OPEN) ws.send(encode({ t: 'pong', last: this.lastSeq } satisfies ClientMessage)); return; }
       if (msg.t !== 'large' && !this.fetching) { this.receive(msg); return; }
       if (msg.t === 'large') this.fetching++;
       const m = msg;
@@ -95,25 +108,40 @@ export class WsTransport implements Transport {
         try { const big = await this.fetchLarge(m.key); if (big) this.receive(big); } finally { this.fetching--; }
       });
     };
-    ws.onclose = () => {
-      if (this.ws !== ws) return;
-      this.ws = null;
-      for (const [, p] of this.pending) p.reject(new Error('The connection to the SOMA server was lost.'));
-      this.pending.clear();
-      if (this.stopped) return;
-      // A render page does not come back: the server has given up its jobs already, it opens a new one when needed
-      if (this.role === 'render') { this.stopped = true; return; }
-      this.events.offline();
-      // Again soon, then less often
-      const delay = Math.min(5000, 250 * 2 ** this.retry++);
-      setTimeout(() => { if (!this.stopped) this.open(); }, delay);
-    };
+    ws.onclose = () => this.lost(ws);
+    // A connection that went half-open never closes by itself: the page notices the silence (heartbeat, issue #38).
+    // Timers of a tab in the background run seldom, but the time since the server was last heard is still right.
+    this.watchdog ??= setInterval(() => {
+      const cur = this.ws;
+      if (cur?.readyState === WebSocket.OPEN && Date.now() - this.heardAt > this.pingMs * 2.5) {
+        cur.close();
+        this.lost(cur);
+      }
+    }, 1000);
+  }
+
+  /** The connection is gone (closed, or silent too long): open requests fail, the page connects again. */
+  private lost(ws: WebSocket): void {
+    if (this.ws !== ws) return;
+    this.ws = null;
+    // Given up: whatever might still come on it is not handled twice (the server sends it again on the new connection)
+    ws.onmessage = null;
+    for (const [, p] of this.pending) p.reject(new Error('The connection to the SOMA server was lost.'));
+    this.pending.clear();
+    if (this.stopped) return;
+    // A render page does not come back: the server has given up its jobs already, it opens a new one when needed
+    if (this.role === 'render') { this.stopped = true; return; }
+    this.events.offline();
+    // Again soon, then less often
+    const delay = Math.min(5000, 250 * 2 ** this.retry++);
+    setTimeout(() => { if (!this.stopped) this.open(); }, delay);
   }
 
   private receive(msg: ServerMessage): void {
     switch (msg.t) {
       case 'welcome':
         this.retry = 0;
+        this.pingMs = msg.ping;
         if (this.welcomed) { this.welcomed(msg.env); this.welcomed = null; }
         else if (msg.resumed) this.events.online();
         // The server no longer knows this page (it restarted, too much was lost): only a reload shows the right state
@@ -127,6 +155,7 @@ export class WsTransport implements Transport {
         return;
       }
       case 'event':
+        if (msg.seq !== undefined) this.lastSeq = msg.seq;
         for (const cb of this.listeners.get(msg.ch) ?? []) {
           try { cb(...msg.args); } catch (e) { console.error(`[soma] listener of ${msg.ch}`, e); }
         }
@@ -134,7 +163,7 @@ export class WsTransport implements Transport {
       case 'request': void this.answer(msg.id, msg.ch, msg.args); return;
       case 'taken': this.stop(); this.events.stopped('taken'); return;
       case 'refused': this.stop(); this.events.stopped('refused', msg.reason); return;
-      case 'large': return; // handled in onmessage
+      case 'large': case 'ping': return; // handled in onmessage
     }
   }
 
@@ -170,6 +199,7 @@ export class WsTransport implements Transport {
 
   private stop(): void {
     this.stopped = true;
+    if (this.watchdog) clearInterval(this.watchdog);
     this.ws?.close();
   }
 }
