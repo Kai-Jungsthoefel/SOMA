@@ -9,7 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import { chromium, type Browser, type BrowserContext, type Page, type WebSocketRoute } from 'playwright-core';
+import { decode } from '../shared/codec.ts';
+import type { ServerMessage } from '../shared/protocol.ts';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN = 'browser-test-token';
@@ -288,6 +290,71 @@ test('a connection that goes silent without closing: both sides notice, the page
     hb.kill('SIGKILL');
     fs.rmSync(ud, { recursive: true, force: true });
   }
+});
+
+test('a page that connects again while a large message is still being fetched handles each event once', async () => {
+  const p = await context.newPage();
+  // Each WebSocket goes through here. The test notes the numbers of the fs:changed events the server sends on any
+  // connection (a number sent again counts once) and can cut the current connection
+  const seqs = new Set<number>();
+  const conns: { page: WebSocketRoute; server: WebSocketRoute; welcomed: boolean }[] = [];
+  await p.routeWebSocket(/\/ws$/, (ws) => {
+    const c = { page: ws, server: ws.connectToServer(), welcomed: false };
+    conns.push(c);
+    ws.onMessage((m) => c.server.send(m));
+    c.server.onMessage((m) => {
+      ws.send(m);
+      try {
+        const msg = decode(typeof m === 'string' ? Buffer.from(m) : m) as ServerMessage;
+        if (msg.t === 'welcome') c.welcomed = true;
+        if (msg.t === 'event' && msg.ch === 'fs:changed' && msg.seq !== undefined) seqs.add(msg.seq);
+      } catch { /* not ours to check */ }
+    });
+  });
+  // The fetch of a large message (frame/<key>) hangs until the test lets it go
+  let holding = false;
+  let fetching = false;
+  let release!: () => void;
+  const released = new Promise<void>((r) => { release = r; });
+  await p.route(/\/frame\//, async (route) => {
+    if (holding) { fetching = true; await released; }
+    await route.continue();
+  });
+  await p.goto(base);
+  await p.waitForFunction(() => !!window.soma && !document.getElementById('boot'));
+  const m = await model(p);
+  fs.writeFileSync(path.join(m.dir, 'big.bin'), new Uint8Array(3 * 1024 * 1024));
+  // The change of big.bin is through before the test counts
+  await new Promise((r) => setTimeout(r, 1500));
+  await p.evaluate(() => {
+    const w = window as unknown as { __changes: number; __mark: number };
+    w.__changes = 0;
+    w.__mark = 1;
+    window.soma.fs.onChanged(() => { w.__changes++; });
+  });
+  seqs.clear();
+  holding = true;
+  // A large answer whose fetch hangs: whatever comes after it on the WebSocket waits behind it in the page
+  void p.evaluate(() => { void window.soma.fs.readBinary('big.bin').catch(() => {}); });
+  await until('the large answer is being fetched', () => fetching, 10_000);
+  // A file changes: its event reaches the page and waits there
+  fs.writeFileSync(path.join(m.dir, 'meanwhile.md'), 'x');
+  await until('the change is sent', () => seqs.size > 0, 10_000);
+  await new Promise((r) => setTimeout(r, 300));
+  // The connection is cut. The page connects again without having handled the event, so the server sends it again
+  const before = conns.length;
+  await conns.at(-1)!.server.close();
+  await conns.at(-1)!.page.close();
+  await until('connected again', () => conns.length > before && conns.at(-1)!.welcomed, 20_000);
+  await new Promise((r) => setTimeout(r, 500));
+  // The large answer comes in. Behind it: the event of the old connection, then the welcome and the same event again
+  release();
+  await p.locator('.web-banner').waitFor({ state: 'detached', timeout: 20_000 });
+  await until('the change arrives', async () => (await p.evaluate(() => (window as unknown as { __changes: number }).__changes)) > 0, 10_000);
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(await p.evaluate(() => (window as unknown as { __changes: number }).__changes), seqs.size, 'each change once');
+  assert.equal(await p.evaluate(() => (window as unknown as { __mark: number }).__mark), 1, 'the same page, not reloaded');
+  await p.close();
 });
 
 test('a second tab takes over, the first one can take it back', async () => {

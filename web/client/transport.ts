@@ -130,7 +130,7 @@ export class WsTransport implements Transport {
     this.pending.clear();
     if (this.stopped) return;
     // A render page does not come back: the server has given up its jobs already, it opens a new one when needed
-    if (this.role === 'render') { this.stopped = true; return; }
+    if (this.role === 'render') { this.stop(); return; }
     this.events.offline();
     // Again soon, then less often
     const delay = Math.min(5000, 250 * 2 ** this.retry++);
@@ -155,7 +155,13 @@ export class WsTransport implements Transport {
         return;
       }
       case 'event':
-        if (msg.seq !== undefined) this.lastSeq = msg.seq;
+        if (msg.seq !== undefined) {
+          // Handled already: after a reconnect the server sends everything after the `last` of hello again, and events
+          // of the given-up connection that still waited behind a large message come in before that. lastSeq only grows
+          // within one page load: a new session (welcome without `resumed`) reloads the page.
+          if (msg.seq <= this.lastSeq) return;
+          this.lastSeq = msg.seq;
+        }
         for (const cb of this.listeners.get(msg.ch) ?? []) {
           try { cb(...msg.args); } catch (e) { console.error(`[soma] listener of ${msg.ch}`, e); }
         }
