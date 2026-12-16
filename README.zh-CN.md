@@ -31,7 +31,7 @@ SOMA 自带智能体 SOMA AI：模型旁边的聊天窗口，不需要编程智�
 
 - 使用 SOMA AI 需要 ChatGPT 或 GitHub Copilot 订阅或 API 密钥。也可以使用你已安装并登录的 CLI 智能体，例如 Claude Code、OpenCode、Codex CLI 或 Gemini CLI
 - 安装后的应用占用超过 1 GB 磁盘空间，大部分用于 Python、CadQuery 和 OpenCascade
-- 安装包尚未签名。在 Windows 上首次启动时 SmartScreen 会发出警告（点击“More info”>“Run anyway”）。使用便携版 ZIP 时，解压前在文件属性中勾选“Unblock”（解除锁定）即可避免警告，并解压到本地文件夹。在 macOS 上，首次打开请右键点击应用 > 打开
+- 安装包尚未签名。在 Windows 上首次启动时 SmartScreen 会发出警告（点击“More info”>“Run anyway”）。使用便携版 ZIP 时，解压前在文件属性中勾选“Unblock”（解除锁定）即可避免警告，并解压到本地文件夹。在 macOS 上，首次启动会被拦截（“Apple could not verify ...”）：打开“系统设置”>“隐私与安全性”，在底部点击“仍要打开”（macOS 14 及更早版本：右键点击应用 > 打开）。也可以在终端中运行一次 `xattr -cr /Applications/SOMA.app`
 - Linux 需要 glibc 2.31 或更新版本
 - 有新版本时，SOMA 会在起始页上提示。请从网站或 releases 页面下载
 

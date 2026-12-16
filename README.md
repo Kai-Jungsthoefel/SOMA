@@ -25,7 +25,7 @@ Download SOMA from [somacad.app/download](https://somacad.app/download/), which 
 
 - For SOMA AI you need a ChatGPT or GitHub Copilot subscription or an API key. Or use a CLI agent you have installed and logged in, for example Claude Code, OpenCode, Codex CLI or Gemini CLI
 - The installed app takes over 1 GB of disk space, most of it for Python, CadQuery and OpenCascade
-- The packages are not signed yet. On Windows, SmartScreen warns on the first start ("More info" > "Run anyway"). For the portable ZIP, tick "Unblock" in its Properties before extracting to avoid the warning, and extract it to a local folder. On macOS, open the app the first time with right-click > Open
+- The packages are not signed yet. On Windows, SmartScreen warns on the first start ("More info" > "Run anyway"). For the portable ZIP, tick "Unblock" in its Properties before extracting to avoid the warning, and extract it to a local folder. On macOS, the first start is blocked ("Apple could not verify ..."): open System Settings > Privacy & Security and click "Open Anyway" at the bottom (macOS 14 and earlier: right-click the app > Open). Or run `xattr -cr /Applications/SOMA.app` once in Terminal
 - Linux needs glibc 2.31 or newer
 - SOMA shows on its start page when a new version is out. Download it from the website or the releases page
 

@@ -160,7 +160,7 @@ jobs:
           The packages are not signed yet:
 
           - **Windows:** SmartScreen warns on the first start. Choose "More info", then "Run anyway". The installer needs no admin rights. For the portable ZIP, right-click it before extracting, choose Properties and tick "Unblock", then SOMA.exe starts without a warning. Extract it to a local folder, not to a network drive or a synced folder like OneDrive (over 1 GB in many files). Settings stay in your user profile as with the installer.
-          - **macOS:** Move SOMA to Applications, then right-click it and choose "Open", or run \`xattr -cr /Applications/SOMA.app\` once.
+          - **macOS:** Move SOMA to Applications and open it. macOS blocks the first start ("Apple could not verify ..."): open System Settings > Privacy & Security, click "Open Anyway" at the bottom and confirm. On macOS 14 and earlier, right-click SOMA and choose "Open" instead. Or run \`xattr -cr /Applications/SOMA.app\` once in Terminal.
           - **Linux:** Make the AppImage executable (\`chmod +x\`). Without a working graphics driver SOMA falls back to software rendering, which is slow for large models.
           EOF
           cat notes.md
