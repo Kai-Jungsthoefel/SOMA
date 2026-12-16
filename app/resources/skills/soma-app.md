@@ -295,7 +295,7 @@ Ask the agent for a technical drawing ("Make a drawing of the bracket with all d
 ![Files and the code editor](../help/code.png)
 
 1. **Search**: shows only files whose name contains the text, with their folders opened. With a "/" in the text it searches the whole path. Escape clears it.
-2. **File tree**: the model's files. Folders start collapsed, click one to open it; the folder of a file you open in the editor opens by itself. Right-click for new, rename, show in Explorer and delete. "Managed by the app" holds files SOMA writes itself.
+2. **File tree**: the model's files. Folders start collapsed, click one to open it; the folder of a file you open in the editor opens by itself. The folder icon at the top opens the working folder in the file manager. Right-click for new, rename, show in Explorer and delete. "Managed by the app" holds files SOMA writes itself.
 3. **Drop zone**: drop STEP files, images or sketches here. They go to `inputs/`, where the agent can use them.
 4. **Open files**: one tab per open file.
 5. **Linked to selection**: when on, clicking a part in the viewer jumps to its code.

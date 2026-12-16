@@ -1675,7 +1675,7 @@ $('btn-open-folder').addEventListener('click', () => { menus.close(); void doOpe
 $('btn-save').addEventListener('click', () => void doSave(false));
 $('btn-save-menu').addEventListener('click', () => void doSave(false));
 $('btn-move').addEventListener('click', () => void doSave(true));
-$('btn-reveal').addEventListener('click', () => void api.project.reveal());
+$('btn-reveal').addEventListener('click', () => void api.project.reveal(true));
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
 // Make a copy (model menu): the version shown in the timeline, otherwise the model as it is now
 $('btn-copy').addEventListener('click', () => { menus.close(); void doCopy(versions.previewed?.hash); });

@@ -42,7 +42,7 @@ export function createSomaApi(t: Transport, env: ApiEnv): SomaApi {
       onStep: (cb) => { t.on('project:step', (s) => cb(s)); },
       exportCadQuery: () => t.invoke('project:exportCadQuery'),
       onSaveState: (cb) => { t.on('save:state', (st) => cb(st)); },
-      reveal: () => t.invoke('project:reveal'),
+      reveal: (workingFolder) => t.invoke('project:reveal', workingFolder),
       copyPath: () => t.invoke('project:copyPath'),
       setThumb: (dataUrl) => t.invoke('project:setThumb', dataUrl),
       thumb: (id) => t.invoke('project:thumb', id),

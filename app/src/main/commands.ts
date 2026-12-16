@@ -82,7 +82,7 @@ export function registerCommands(ctl: ProjectController, handle: Handle, on: On)
   handle('project:exportZip', () => ctl.exportZip());
   handle('project:createFromCadQuery', () => ctl.createFromCadQuery());
   handle('project:exportCadQuery', () => ctl.exportCadQuery());
-  handle('project:reveal', () => ctl.reveal());
+  handle('project:reveal', (workingFolder?: boolean) => ctl.reveal(workingFolder === true));
   // Agenten-Apps (Claude Desktop, Codex-App) öffnen den Arbeitsordner selbst. `soma` finden sie über .soma/env (AGENTS.md)
   handle('project:copyPath', (): FileOpResult | Promise<FileOpResult> => {
     const dir = ctl.session?.dir;
