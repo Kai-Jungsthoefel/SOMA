@@ -19,6 +19,7 @@ the version is bumped.
 ### Fixed
 
 - Files panel: the folder button at the top opens the working folder, which the panel shows. Before, it showed the model's `.soma` file once the model was saved.
+- File tree: in a large folder (a folder opened with "Open folder", for example a repository), folders could look empty although they were not. The list stopped silently after 2000 entries or 5 levels. It now reads the upper levels first, and a folder beyond that is read when you open it.
 - External agents: a render that takes longer than 15 minutes (a long video) in a SOMA without a window (headless) is no longer cut off. The window counted the render as no work and ended itself as unused.
 - Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).
 - Linux and macOS: `git push`, `git fetch` and `git clone` over HTTPS work in SOMA's terminals. The bundled Git there couldn't find its HTTPS helper ("git: 'remote-https' is not a git command"), and `git init` warned about missing templates.
