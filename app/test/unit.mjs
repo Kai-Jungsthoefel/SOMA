@@ -21,7 +21,7 @@ try {
 
   const out = path.join(tmp, 'files.mjs');
   await build({ entryPoints: [path.join(APP, 'src', 'main', 'files.ts')], outfile: out, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
-  const { importInputs, saveFeedbackImage, writeProjectText, backupText, createEntry, renameEntry, trashEntry, entryPath, listFiles } = await import(pathToFileURL(out).href);
+  const { importInputs, saveFeedbackImage, writeProjectText, backupText, createEntry, renameEntry, trashEntry, entryPath, listFiles, listFolder } = await import(pathToFileURL(out).href);
 
   const proj = path.join(tmp, 'projekt');
   const src = path.join(tmp, 'quelle');
@@ -142,6 +142,28 @@ try {
   const fbNode = tree2.find((n) => n.path === '.soma/feedback');
   check('Dateiliste: .soma/feedback/ als einziger Teil von .soma, sonst bleibt .soma verborgen', !!fbNode && fbNode.children.map((c) => c.name).join() === 'griff-zu-dick.png'
     && !tree2.some((n) => n.path === '.soma'), tree2.map((n) => n.path).join(','));
+
+  // A large folder of the user (folder mode): beyond the limits a folder comes with `more` instead of empty, and
+  // listFolder reads it. Breadth first: one big subfolder ("a-big") does not leave the folder after it ("b") empty
+  const big = path.join(tmp, 'grosser-ordner');
+  fs.mkdirSync(path.join(big, 'a-big', 'inner'), { recursive: true });
+  for (let i = 0; i < 2100; i++) fs.writeFileSync(path.join(big, 'a-big', 'inner', `f${i}.txt`), '');
+  fs.mkdirSync(path.join(big, 'b', 'c', 'd', 'e', 'f', 'g', 'h'), { recursive: true });
+  fs.writeFileSync(path.join(big, 'b', 'note.md'), '');
+  fs.writeFileSync(path.join(big, 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'deep.py'), '');
+  const tree3 = listFiles(big);
+  const find = (list, rel) => { for (const n of list ?? []) { if (n.path === rel) return n; const c = find(n.children, rel); if (c) return c; } return null; };
+  const cNode = find(tree3, 'b/c');
+  check('File list: big folder breadth first, beyond the budget `more` instead of empty', find(tree3, 'b')?.children?.some((c) => c.name === 'note.md')
+    && find(tree3, 'a-big/inner')?.children?.length === 2100 && cNode?.more === true && !cNode.children, JSON.stringify(cNode));
+  const cKids = listFolder(big, 'b/c');
+  const deep = path.join(tmp, 'tiefer-ordner');
+  fs.mkdirSync(path.join(deep, 'a', 'b', 'c', 'd', 'e', 'f', 'g'), { recursive: true });
+  const fNode = find(listFiles(deep), 'a/b/c/d/e/f');
+  let refused = 0;
+  for (const bad of ['../x', '.git', 'node_modules/y', '']) { try { listFolder(big, bad); } catch { refused++; } }
+  check('File list: too deep `more` too, a folder left out is read on its own, paths outside or hidden refused', fNode?.more === true
+    && find(cKids, 'b/c/d/e/f/g/h')?.children?.[0]?.name === 'deep.py' && refused === 4, `${JSON.stringify(fNode)} ${refused}`);
 
   // Editor: schreiben nur, wenn die Platte noch dem gelesenen Stand entspricht (der Agent schreibt an denselben Dateien)
   const bdir = path.join(tmp, 'sicherungen');

@@ -67,6 +67,7 @@ export function createSomaApi(t: Transport, env: ApiEnv): SomaApi {
     },
     fs: {
       list: () => t.invoke('fs:list'),
+      listDir: (rel) => t.invoke('fs:listDir', rel),
       readText: (rel) => t.invoke('fs:readText', rel),
       readBinary: (rel) => t.invoke('fs:readBinary', rel),
       onChanged: (cb) => { t.on('fs:changed', () => cb()); },

@@ -362,6 +362,7 @@ const paramsPanel = new ParamsPanel({ list: $('params-list'), foot: $('params-fo
 });
 
 const files = new FileTree($('tab-files'), $('menu-ctx'), {
+  listDir: (rel) => api.fs.listDir(rel),
   open: (n) => {
     if (TEXT_EXT.test(n.name) || isPdf(n.name) || isDxf(n.name)) void openCode(n.path);
     // Bilder (etwa Markierungen und Skizzen) öffnen auf der Zeichenfläche (E52), das Bildprogramm gibt es per Rechtsklick

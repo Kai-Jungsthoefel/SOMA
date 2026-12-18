@@ -282,24 +282,48 @@ export function resolveInside(root: string, rel: string): string {
   return abs;
 }
 
-export function listFiles(root: string): FileNode[] {
+/**
+ * The entries of `abs` and the folders below it, breadth first: the upper levels are complete before the budget runs out.
+ * A folder beyond the limits comes without children and with `more`, the tree reads it when it is opened (listFolder).
+ * Before, such a folder came with an empty list, depth first: in a large folder of the user (folder mode, E103) one big
+ * subfolder used up the budget and the folders after it looked empty although they were not.
+ */
+function readTree(abs: string, rel: string, depth: number): FileNode[] {
   let count = 0;
-  const walk = (dir: string, rel: string, depth: number): FileNode[] => {
-    if (depth > MAX_DEPTH || count > MAX_ENTRIES) return [];
+  const top: FileNode[] = [];
+  const queue: { abs: string; rel: string; depth: number; out: FileNode[]; node: FileNode | null }[] = [{ abs, rel, depth, out: top, node: null }];
+  for (let i = 0; i < queue.length; i++) {
+    const q = queue[i];
+    if (q.node && (q.depth > MAX_DEPTH || count > MAX_ENTRIES)) { q.node.more = true; delete q.node.children; continue; }
     let entries: fs.Dirent[];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
-    const nodes: FileNode[] = [];
+    try { entries = fs.readdirSync(q.abs, { withFileTypes: true }); } catch { continue; }
+    entries = entries.filter((e) => !HIDDEN.has(e.name) && !e.isSymbolicLink())
+      .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
     for (const e of entries) {
-      if (HIDDEN.has(e.name) || e.isSymbolicLink()) continue;
       count++;
-      const childRel = rel ? `${rel}/${e.name}` : e.name;
-      nodes.push(e.isDirectory()
-        ? { name: e.name, path: childRel, dir: true, children: walk(path.join(dir, e.name), childRel, depth + 1) }
-        : { name: e.name, path: childRel, dir: false });
+      const childRel = q.rel ? `${q.rel}/${e.name}` : e.name;
+      if (!e.isDirectory()) { q.out.push({ name: e.name, path: childRel, dir: false }); continue; }
+      const node: FileNode = { name: e.name, path: childRel, dir: true, children: [] };
+      q.out.push(node);
+      queue.push({ abs: path.join(q.abs, e.name), rel: childRel, depth: q.depth + 1, out: node.children!, node });
     }
-    return nodes.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
-  };
-  const nodes = walk(root, '', 0);
+  }
+  return top;
+}
+
+/** One folder of the tree that listFiles left out (`more`), with its own budget. Only folders the tree can show. */
+export function listFolder(root: string, rel: string): FileNode[] {
+  const clean = String(rel ?? '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const parts = clean.split('/');
+  const shownSoma = /^\.soma\/(feedback|skills)(\/|$)/.test(clean);
+  if (!clean || parts.some((p) => p === '..' || (HIDDEN.has(p) && !(p === '.soma' && shownSoma)))) throw new Error(`Not a folder of the file tree: ${rel}`);
+  const abs = resolveInside(root, clean);
+  if (!fs.lstatSync(abs).isDirectory()) throw new Error(`Not a folder: ${rel}`);
+  return readTree(abs, clean, 0);
+}
+
+export function listFiles(root: string): FileNode[] {
+  const nodes = readTree(root, '', 0);
   // Aus .soma/ kommen nur zwei Ordner mit, der Rest sind Zwischenstände und die Umgebung des Projekts (tausende Dateien).
   // Markierungen (E16), damit der Nutzer sie wiederfindet und erneut an den Agenten geben kann, neueste zuerst (der Name
   // beginnt mit Datum und Uhrzeit). Die Kopien der Skills (E17) zum Nachlesen, umgestellt wird im Panel „Skills“.
@@ -307,7 +331,7 @@ export function listFiles(root: string): FileNode[] {
   for (const [name, newestFirst] of [['feedback', true], ['skills', false]] as const) {
     const dir = path.join(root, '.soma', name);
     try { if (!fs.lstatSync(dir).isDirectory()) continue; } catch { continue; }
-    const children = walk(dir, `.soma/${name}`, 1);
+    const children = readTree(dir, `.soma/${name}`, 1);
     nodes.push({ name, path: `.soma/${name}`, dir: true, children: newestFirst ? children.reverse() : children });
   }
   return nodes;

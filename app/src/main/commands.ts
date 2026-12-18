@@ -7,7 +7,7 @@ import { insertModel, isModelFolder, listOrError, relinkComponent, unlinkCompone
 import { choose, chooseInputFiles, chooseSkillFiles, setTestAnswers, trashItem } from './dialogs';
 import { viewDxf } from './dxf';
 import { externalInfo } from './external';
-import { backupText, createEntry, entryPath, importInputs, listFiles, renameEntry, resolveInside, saveFeedbackImage, trashEntry, writeProjectText } from './files';
+import { backupText, createEntry, entryPath, importInputs, listFiles, listFolder, renameEntry, resolveInside, saveFeedbackImage, trashEntry, writeProjectText } from './files';
 import { readHelp, readHelpImage } from './help';
 import { log } from './log';
 import { editBackupsDir, helpDir, libraryBackupsDir, skillDirs, skillsDir, thumbnailsDir, userSkillsDir } from './paths';
@@ -115,6 +115,7 @@ export function registerCommands(ctl: ProjectController, handle: Handle, on: On)
   handle('build:exportAssembly', () => ctl.exportModel('step', null, undefined, true));
 
   handle('fs:list', () => listFiles(dir()));
+  handle('fs:listDir', (rel: string) => listFolder(dir(), String(rel ?? '')));
   /**
    * Import: .soma files can become components (other models inside this one), the app asks for each. Everything else
    * goes to inputs/ as before.

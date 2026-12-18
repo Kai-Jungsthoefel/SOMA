@@ -20,6 +20,8 @@ export const DRAG_FILE = 'application/x-soma-file';
 /** Was der Baum vom Rest der App braucht. Die Aktionen liefern true, wenn das Namensfeld zugehen darf. */
 export interface FileTreeDeps {
   open(node: FileNode): void;
+  /** The entries of a folder the list left out (`more`), read when it is opened. */
+  listDir(rel: string): Promise<FileNode[]>;
   create(parent: string, name: string, dir: boolean): Promise<boolean>;
   rename(rel: string, name: string): Promise<boolean>;
   trash(rel: string): void;
@@ -76,6 +78,13 @@ export class FileTree {
   private submitting = false;
   /** Im Code offene Datei, hervorgehoben. */
   private active: string | null = null;
+  /**
+   * Folders beyond the limits of the list (`more`, large folders of the user), read on opening. Each new list grafts
+   * them in again and reads the open ones anew, so changes in them show up too.
+   */
+  private loaded = new Map<string, FileNode[]>();
+  private loading = new Set<string>();
+  private failed = new Map<string, string>();
 
   constructor(private root: HTMLElement, private menu: HTMLElement, private deps: FileTreeDeps) {
     root.addEventListener('contextmenu', (e) => {
@@ -98,11 +107,12 @@ export class FileTree {
     });
   }
 
-  render(nodes: FileNode[] = this.nodes): void {
-    this.nodes = nodes;
+  render(nodes?: FileNode[]): void {
+    if (nodes) this.refreshLoaded(nodes);
+    this.graft(this.nodes);
     // Verschwindet die Datei, deren Name gerade bearbeitet wird (etwa durch den Agenten), geht das Feld zu
     if (this.edit?.mode === 'rename' && !this.find(this.edit.node.path) && !this.submitting) { this.edit = null; this.input = null; }
-    const shown = this.filter(nodes);
+    const shown = this.filter(this.nodes);
     const managed = shown.filter((n) => !n.dir && MANAGED.has(n.name));
     const feedback = shown.find((n) => n.path === FEEDBACK);
     const skills = shown.find((n) => n.path === SKILLS);
@@ -113,7 +123,14 @@ export class FileTree {
       if (ed && ed.mode !== 'rename' && ed.parent === parent) rows.push(this.inputRow(depth, ed.mode === 'dir' ? 'folder' : 'file', ''));
       for (const n of list) {
         rows.push(ed?.mode === 'rename' && ed.node.path === n.path ? this.inputRow(depth, n.dir ? 'folder' : fileIcon(n.name), n.name) : this.row(n, depth));
-        if (n.dir && n.children && this.isOpen(n.path)) walk(n.children, depth + 1, n.path);
+        if (!n.dir || !this.isOpen(n.path)) continue;
+        if (n.children) { walk(n.children, depth + 1, n.path); continue; }
+        // A folder the list left out: read it now, meanwhile say so instead of looking empty
+        const failed = this.failed.get(n.path);
+        if (!failed) this.load(n.path);
+        const hint = el('div', { className: 'hint', textContent: failed ? `The folder could not be read: ${failed}` : 'Reading the folder …' });
+        hint.style.paddingLeft = `${8 + (depth + 1) * 18}px`;
+        rows.push(hint);
       }
     };
     /** Kopf einer Gruppe unter den Projektdateien, liefert, ob sie aufgeklappt ist. `rel` macht den Kopf zum Ordner fürs Menü. */
@@ -151,6 +168,41 @@ export class FileTree {
     if (hadFocus || this.input?.dataset.fresh) this.focusInput();
   }
 
+  // ---- Folders read on opening ------------------------------------------------------------------------------------
+
+  /** A new list from the main process: keep what open folders showed until they are read anew, forget closed ones. */
+  private refreshLoaded(nodes: FileNode[]): void {
+    this.nodes = nodes;
+    this.failed.clear();
+    for (const rel of [...this.loaded.keys()]) {
+      if (this.expanded.has(rel)) this.load(rel);
+      else this.loaded.delete(rel);
+    }
+  }
+
+  /** Puts the folders read so far into the list, also those inside such a folder. */
+  private graft(list: FileNode[]): void {
+    for (const n of list) {
+      if (n.more && !n.children) n.children = this.loaded.get(n.path);
+      if (n.children) this.graft(n.children);
+    }
+  }
+
+  private load(rel: string): void {
+    if (this.loading.has(rel)) return;
+    this.loading.add(rel);
+    this.deps.listDir(rel).then(
+      (kids) => { this.loaded.set(rel, kids); this.failed.delete(rel); },
+      (e) => { this.loaded.delete(rel); this.failed.set(rel, e instanceof Error ? e.message : String(e)); },
+    ).finally(() => {
+      this.loading.delete(rel);
+      // The node as it is in the current list (a new list may have come meanwhile), with the entries just read
+      const n = this.find(rel);
+      if (n?.more) n.children = this.loaded.get(rel);
+      this.render();
+    });
+  }
+
   // ---- Suchen und Finden ----------------------------------------------------------------------------------------
 
   /** Suchfeld über dem Baum. Escape leert es, Pfeil nach unten springt in die Treffer. */
@@ -180,7 +232,8 @@ export class FileTree {
   private filter(list: FileNode[]): FileNode[] {
     if (!this.query) return list;
     return list.flatMap((n) => {
-      if (!n.dir) return this.hit(n) ? [n] : [];
+      // A folder not read yet (`more`) is found by its name only, opened it is read like any other
+      if (!n.dir || !n.children) return this.hit(n) ? [n] : [];
       const kids = this.filter(n.children ?? []);
       return kids.length || this.hit(n) ? [{ ...n, children: kids }] : [];
     });

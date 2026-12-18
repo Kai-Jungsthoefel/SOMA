@@ -390,6 +390,23 @@ try {
   const bin = path.join(ud, 'test-papierkorb');
   check('Del mit Rückfrage: in den Papierkorb, Reiter zu', !fs.existsSync(skizze) && fs.existsSync(bin) && fs.readdirSync(bin).some((f) => f.endsWith('skizze.txt'))
     && !(await ev(() => window.__t.editor.state())).files.includes('skizze.txt'), fs.existsSync(bin) ? fs.readdirSync(bin).join(',') : 'kein Papierkorb');
+  // A folder beyond the limits of the list (here too deep) is read when it is opened, it does not look empty
+  const deepRel = 'deep/a/b/c/d/e/f';
+  fs.mkdirSync(path.join(proj.dir, ...deepRel.split('/')), { recursive: true });
+  fs.writeFileSync(path.join(proj.dir, ...deepRel.split('/'), 'bottom.txt'), 'x');
+  await waitFor('deep im Baum', () => window.__t.fileRows().includes('deep'), 10000).catch(() => {});
+  const parts = deepRel.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const rel = parts.slice(0, i).join('/');
+    await waitFor(`Ordner ${rel}`, (r) => !!document.querySelector(`#tab-files .frow[data-path="${CSS.escape(r)}"]`), 5000, rel).catch(() => {});
+    await clickRow(rel);
+  }
+  await waitFor('bottom.txt', () => window.__t.fileRows().includes('bottom.txt'), 5000).catch(() => {});
+  check('File tree: a folder too deep for the list is read on opening, its files show', (await ev(() => window.__t.fileRows())).includes('bottom.txt'),
+    (await ev(() => window.__t.fileRows())).slice(-4).join(','));
+  for (let i = parts.length; i >= 1; i--) await clickRow(parts.slice(0, i).join('/'));
+  fs.rmSync(path.join(proj.dir, 'deep'), { recursive: true });
+  await waitFor('deep weg', () => !window.__t.fileRows().includes('deep'), 10000).catch(() => {});
   // Suche im Dateibaum: nur Treffer mit ihren Ordnern (aufgeklappt), Treffer hervorgehoben, Escape leert und klappt wieder zu
   const search = (q) => ev((v) => { const i = document.getElementById('files-filter'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }, q);
   await search('MODEL');

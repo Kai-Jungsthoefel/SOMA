@@ -140,7 +140,8 @@ export interface DxfDrawing {
 /** `sig`: Fingerabdruck der Datei (Größe, Änderungszeit). `unchanged`: gleich dem bekannten, nichts mitgeschickt. `gone`: Datei weg. */
 export interface DxfResult { ok: boolean; sig?: string; unchanged?: boolean; gone?: boolean; error?: string; drawing?: DxfDrawing }
 
-export interface FileNode { name: string; path: string; dir: boolean; children?: FileNode[] }
+/** `more`: a folder beyond the limits of the list, without children. The tree reads it when it is opened (fs.listDir). */
+export interface FileNode { name: string; path: string; dir: boolean; children?: FileNode[]; more?: boolean }
 
 export interface AgentInfo { id: string; label: string; command: string; found: boolean }
 
@@ -592,6 +593,8 @@ export interface SomaApi {
   };
   fs: {
     list(): Promise<FileNode[]>;
+    /** The entries of one folder that list() left out (`more`). */
+    listDir(rel: string): Promise<FileNode[]>;
     readText(rel: string): Promise<string>;
     readBinary(rel: string): Promise<ArrayBuffer>;
     onChanged(cb: () => void): void;
