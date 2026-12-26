@@ -54,8 +54,9 @@ try {
   check('Im Terminal läuft das mitgelieferte Git (2.53)', /git version 2\.53/.test(await termText()), (await termText()).match(/git version [\d.]+\S*/)?.[0] ?? '');
   // Issue #43: on Linux and macOS the bundled git needs GIT_EXEC_PATH to find git-remote-https (push and fetch over
   // HTTPS). Without arguments the helper only prints its usage, so this needs no network.
+  // $? is a number in bash and zsh, True or False in PowerShell.
   await type('git remote-https; echo "helper-check-$?"');
-  await waitFor('git remote-https in the terminal', (i) => /helper-check-\d+\s/.test(window.__t.termText(i).split('git remote-https;').pop()), 20000, await term());
+  await waitFor('git remote-https in the terminal', (i) => /helper-check-\w+\s/.test(window.__t.termText(i).split('git remote-https;').pop()), 20000, await term());
   const helper = (await termText()).split('git remote-https;').pop();
   check('Terminal git finds its HTTPS helper (push and fetch work)', !/not a git command/.test(helper), helper.trim().split('\n').slice(0, 3).join(' | '));
 
